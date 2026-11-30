@@ -214,6 +214,26 @@ only new ones go to the new hardware. `-Pull` fetches every run not yet here and
 run's cache by request key (`python -m dmgate.llm.merge_cache`), so no server's answers
 overwrite another's.
 
+**Queued runs.** Instead of starting `measure.sh` by hand, queue runs whenever you think of them
+and let workers take them in order, for example overnight. From Windows:
+
+```powershell
+.\scripts\server.ps1 -Queue "add LADDER=qwen35-9b-fp8 GATES=rules-llm,llm-judge"
+.\scripts\server.ps1 -Queue "add --name neg DATASET=fsdb-dev-negation GATES=rules-llm-judged-and"
+.\scripts\server.ps1 -Queue "start 2"
+.\scripts\server.ps1 -Queue list
+```
+
+A job is the settings `measure.sh` takes (below), written as `KEY=VALUE` words; lists take commas
+instead of spaces, so the words reach the server unmangled. `start 2` starts two workers, each in
+its own tmux session (`dmgate-queue-1`, `-2`; `tmux attach -t dmgate-queue-1` to watch): two runs
+at once, each claiming its own free cards and its own port, and two runs of one model taking turns
+on its answer cache. A worker stops when the queue is empty, so nothing is left holding the machine;
+at most 4 run. Each job ends in `done/` or `failed/` under `queue/` in your home folder, with its
+run's name and exit status; its full output is in `queue/logs/`. `cancel <id>` drops a job still
+waiting. Pull the results as usual. The setup script refuses to update the code while a
+measurement of yours runs, since a run must not mix versions (`FORCE=1` overrides).
+
 **Server errors.** vLLM 0.31's grammar engine occasionally fails one sampled request ("Failed to
 advance FSM", HTTP 500). The client retries twice, then records "no answer" (which fails closed:
 no citation, unknown sensitivity, the profile-only contract) and caches it, so replays match;

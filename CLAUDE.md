@@ -22,6 +22,10 @@ decisions, open questions and build plan live in `docs/DESIGN.md`; read it befor
 - The user asks questions and can request changes at any point; design decisions still go through
   debate first (above).
 - Claude maintains `docs/DESIGN.md` and this file.
+- Every number written into `docs/DESIGN.md` or `docs/PROGRESS.md` gets an entry in
+  `docs/claims.toml` (the run it comes from, or how it was derived); `dmgate-claims` passes before
+  docs are committed. Round once, from the stored value, never from a rounded printout.
+- No spending beyond the user's Claude Pro plan: no paid APIs or other subscriptions.
 - Reference prototype for P0 and M1: `C:\Users\adria\OneDrive\Desktop\Huawei Challenge` (read only).
 
 ## Rules for code
@@ -54,6 +58,8 @@ decisions, open questions and build plan live in `docs/DESIGN.md`; read it befor
 .\tools\opa\opa.exe fmt -w policy\rego
 .\.venv\Scripts\dmgate-llm-eval.exe --task compiler,sensitivity       # needs an endpoint, see docs/DEPLOY.md
 .\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm
+.\.venv\Scripts\dmgate-claims.exe                                       # docs' numbers against their runs
+.\scripts\server.ps1 -Queue "add LADDER=qwen35-4b GATES=rules-llm,llm-judge"   # then -Queue "start 2", -Queue list
 ```
 
 The LLM endpoint comes from `DMGATE_LLM_BASE_URL`, `DMGATE_LLM_MODEL` (optional
@@ -64,7 +70,8 @@ GPUs are the ZJU campus servers' (shared with other students; campus network or 
 driver is too old). Everything there lives in the home folder, on the big disk (`/home/part1/<user>`
 on the 3090, `/data/home/<user>` on the 4090), never in `/tmp` (the system disks are full). The
 routine: `scripts/server.ps1 -Push`, prepare without a GPU (`scripts/server_setup.sh`), measure
-inside tmux with `scripts/measure.sh` (it takes the free cards a model needs and gives them back),
+inside tmux with `scripts/measure.sh` (it takes the free cards a model needs and gives them back)
+or queue runs with `scripts/server.ps1 -Queue` (workers run them in order and stop when it is empty),
 `scripts/server.ps1 -Pull` (`-Server zju4090` for the other; pulls merge answer caches), replay on
 Windows; `docs/DEPLOY.md` has the steps. Record model, vLLM version and GPU with every number
 (`measure.sh` writes a manifest). Be a good neighbour there: no more cards than a model needs, no

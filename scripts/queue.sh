@@ -54,12 +54,24 @@ add() {
   echo "queued $id: ${lines[*]:-the default run}"
 }
 
+# move FILE DIR: mv, tried again while the file is still there (a scanner may hold a new file for a
+# moment, on Windows). Fails at once when the file is gone: another worker moved it.
+move() {
+  local tries
+  for tries in 1 2 3 4 5; do
+    mv "$1" "$2/" 2>/dev/null && return 0
+    [[ -e "$1" ]] || return 1
+    sleep 1
+  done
+  return 1
+}
+
 # take: move the oldest waiting job to running/ and print its path; fails when none is left.
 take() {
   local f
   for f in "$Q"/pending/*.job; do
     [[ -e "$f" ]] || return 1
-    mv "$f" "$Q/running/" 2>/dev/null && { echo "$Q/running/${f##*/}"; return 0; }  # another worker won it
+    move "$f" "$Q/running" && { echo "$Q/running/${f##*/}"; return 0; }  # else another worker won it
   done
   return 1
 }
@@ -94,10 +106,10 @@ run_job() {  # job slot
     grep -q "got no answer from the server" "$log" && echo "# note: some requests got no answer (see the log)"
   } >>"$job"
   if [[ "$status" == 0 && "$problems" == 0 ]]; then
-    mv "$job" "$Q/done/"
+    move "$job" "$Q/done"
     say "worker $slot: $id done: run ${run:-none}"
   else
-    mv "$job" "$Q/failed/"
+    move "$job" "$Q/failed"
     say "worker $slot: $id FAILED (exit $status, $problems problems): see $log"
   fi
 }

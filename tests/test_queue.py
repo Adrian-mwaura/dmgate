@@ -90,8 +90,11 @@ def test_two_workers_share_the_queue_without_running_a_job_twice(queue):
                for slot in (1, 2)]
     outs = [w.communicate(timeout=120)[0] for w in workers]
     done = _jobs(queue.dir / "done")
-    assert len(done) == 6 and all(text.count("# finished") == 1 for text in done)
-    assert all("worker" in out for out in outs)
+    seen = {state: sorted(p.name for p in (queue.dir / state).glob("*.job"))
+            for state in ("pending", "running", "done", "failed")}
+    assert len(done) == 6, (seen, outs)
+    assert all(text.count("# finished") == 1 for text in done), done
+    assert all("the queue is empty" in out for out in outs), outs
     ports = {line.split("port=")[1].split()[0] for f in (queue.dir / "logs").glob("2*.log")
              for line in f.read_text(encoding="utf-8").splitlines() if "port=" in line}
     assert ports <= {"18510", "18520"}

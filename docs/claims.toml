@@ -419,6 +419,22 @@ reason = "a setting, not a result"
 
 [[claim]]
 doc = "DESIGN.md"
+quote = '''the 9B's FNR upper end 19.0 for 18.946 in §9 and lower end 9.0 for 8.949'''
+from = ["20261102-0852-measure/qwen35-9b-fp8/rules-llm: FNR_ci_cluster.1",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FNR_ci_cluster.0"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''upper end 19.0'''
+derived = "what §9 showed before the fix of 2026-11-30"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''lower end 9.0'''
+derived = "what PROGRESS.md §7.2 showed before the fix of 2026-11-30"
+
+[[claim]]
+doc = "DESIGN.md"
 quote = '''(the 9B's B-and v3b, 4.2% [2.8, 5.7], was not the first configuration under 5%'''
 from = ["20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster"]
 
