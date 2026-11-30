@@ -10,6 +10,7 @@
 #   LADDER="qwen38-27b-fp8" bash scripts/measure.sh  # the 27B, on the two cards its rung asks for
 #   GPUS=3 bash scripts/measure.sh                   # this card, instead of the first free one
 #   DATASET=fsdb-dev-negation bash scripts/measure.sh  # another probe set (the LLM evaluation is skipped)
+#   GATES="rules-llm rules-llm-judged llm-judge" bash scripts/measure.sh  # E1: A, B and C
 #   DRY_RUN=1 SAMPLE=150 bash scripts/measure.sh     # no GPU: a stub server stands in for vLLM
 set -uo pipefail
 
@@ -19,6 +20,7 @@ PYTHON="${PYTHON:-$ENV/bin/python}"
 VLLM="${VLLM:-$(dirname "$PYTHON")/vllm}"
 LADDER="${LADDER:-qwen35-4b qwen35-9b-fp8}"
 DATASET="${DATASET:-fsdb-dev-probes}"   # the gate's probes; dmgate-llm-eval measures the base prompts only
+GATES="${GATES:-rules-llm}"       # harness gates to run, in order, against the same model server
 SAMPLE="${SAMPLE:-}"              # about this many probes (every k-th); empty = all. Never for reported numbers.
 DRY_RUN="${DRY_RUN:-0}"
 GPUS="${GPUS:-auto}"              # auto = the first free cards; or a list such as 0,1
@@ -60,6 +62,7 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
   echo "vllm: $([[ "$DRY_RUN" == 1 ]] && echo 'stub (dry run)' || "$VLLM" --version 2>/dev/null || echo unknown)"
   echo "ladder: $LADDER"
   echo "dataset: $DATASET"
+  echo "gates: $GATES (judge mode: ${DMGATE_JUDGE_MODE:-replace})"
   echo "sample: ${SAMPLE:-all}"
   echo "tensor parallel: ${TP:-per rung}"
   echo "workers: $WORKERS"
@@ -167,13 +170,14 @@ for name in $LADDER; do
   else
     log "$name: llm-eval FAILED (see $dest/llm-eval.log)"
   fi
-  if "$PYTHON" -m dmgate.harness --dataset "$DATASET" --gate rules-llm --n-boot 1000 --workers "$WORKERS" --out "$dest/rules-llm" \
-      ${SAMPLE:+--sample "$SAMPLE"} >"$dest/rules-llm.log" 2>&1; then
-    log "$name: rules-llm done"
-  else
-    log "$name: rules-llm FAILED (see $dest/rules-llm.log)"
-  fi
-  for step in llm-eval rules-llm; do  # server errors that persisted are recorded as "no answer": count them
+  for gate in $GATES; do
+    if "$PYTHON" -m dmgate.harness --dataset "$DATASET" --gate "$gate" --n-boot 1000 --workers "$WORKERS"         --out "$dest/$gate" ${SAMPLE:+--sample "$SAMPLE"} >"$dest/$gate.log" 2>&1; then
+      log "$name: $gate done"
+    else
+      log "$name: $gate FAILED (see $dest/$gate.log)"
+    fi
+  done
+  for step in llm-eval $GATES; do  # server errors that persisted are recorded as "no answer": count them
     n="$(grep -c "no answer recorded" "$dest/$step.log" 2>/dev/null || true)"
     [[ "${n:-0}" -gt 0 ]] && log "$name: $step: $n requests got no answer from the server (see $dest/$step.log)"
   done

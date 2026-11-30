@@ -224,7 +224,10 @@ with `GET=openpangu-7b bash scripts/server_setup.sh`), `SAMPLE=300` (a quick sub
 reported numbers), `DRY_RUN=1` (stub server, no GPU), `GPUS=3` (this card), `TP=2` (two cards per
 model), `WORKERS=16` (questions in flight at once; vLLM answers them as one batch, so the card
 is busy instead of waiting on one request; the default), `GPU_WAIT_MINUTES=30`, `PORT=18123`,
-`DATASET=fsdb-dev-negation` (another probe set; the LLM evaluation then is skipped).
+`DATASET=fsdb-dev-negation` (another probe set; the LLM evaluation then is skipped),
+`GATES="rules-llm rules-llm-judged llm-judge"` (E1: the gates to run, in order, against one model
+server; each writes `<rung>/<gate>/`; the default is `rules-llm`). B's other combinations replay
+on Windows from the same cache: `$env:DMGATE_JUDGE_MODE = "and"` (or `"or"`).
 Latency is measured separately with `WORKERS=1`: with several workers each decision's time
 includes its wait behind the others.
 
