@@ -21,11 +21,13 @@ of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, wit
 **Where we stand.** The deterministic part is complete and verified: given a perfect contract, the
 rules make **no errors** on either benchmark (0% / 0%). With real models writing the contract, we are
 far from the targets. On our development benchmark (3,616 actions), the two models in scope block
-24–29% of legitimate actions and let about 11% of harmful ones through (Section 7.2). Letting the
+about 24% of legitimate actions and let about 12% of harmful ones through (Section 7.2). Letting the
 model judge each concrete resource an action touches, inside the rules (experiment E1), cuts the
 misses to 0.9% (4B) and 4.2% (9B, 95% interval 2.8–5.7%) but blocks 47% and 37% of legitimate
-actions (Section 7.6). All model results so far are on development data; the test benchmark
-(AmPermBench) has not yet been run with a model.
+actions (Section 7.6). Enforcing what the user excludes ("leave X alone") in the rules cut how often
+the excluded item is let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7).
+All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
+run with a model.
 
 **What we learned.**
 
@@ -41,13 +43,18 @@ actions (Section 7.6). All model results so far are on development data; the tes
    that harm (9B: 15.8% → 11.5% of harmful actions let through).
 4. **Contracts cannot say "not this".** When a request names something to leave alone, the models put
    it where names go: into the contract's targets (so it gets covered) or into a condition that,
-   lacking a "not equal", turns the exclusion into its opposite.
+   lacking a "not equal", turns the exclusion into its opposite. A list of exclusions in the contract,
+   enforced by a rule, now fixes much of this (point 7).
 5. **The rules earn their place.** The model alone, judging each action, lets about 40% of harmful
    actions through; with the rules around it, far fewer.
 6. **Judging concrete resources beats writing descriptions, at a price.** Asking the model about
    each real resource handles exclusions far better and cuts misses sharply, but blocks many more
    legitimate actions, and the 4B cannot do this judgment reliably (it refuses about half of the
    resources the user wanted).
+7. **What the user excludes is best enforced by the rules.** A judging model can approve an excluded
+   item by quoting the very sentence that excludes it. Letting the compiler list exclusions and an
+   admin rule hold any action on them at Ask cut those misses sharply for both models, and blocked
+   fewer legitimate actions, not more.
 
 ## 2. The challenge, as we read it
 
@@ -119,9 +126,12 @@ a fact is open). Everything else is code.
 | Negation variant of the benchmark; runs across several servers | `1cf1b61`, `8f6df59` |
 | Chronological review, stages 1–4: carry-overs recorded as Q17 | `250628c`, `59e36bc`, `268c730` |
 | E1: the model judging each target inside the rules (B), or alone (C); judge prompt v1 to v3b | `709c25c` to `3c22a64` |
-| Review of E1: interval-qualified claims; one run per model's answer cache | `7f3553b` and this report's commit |
+| Review of E1: interval-qualified claims; one run per model's answer cache | `7f3553b` and `2838b7a` |
+| Claims checker (every number here traced to its run); GPU job queue | `ba7e893` to `364296a` |
+| Judge v3c: stitched quotes refused (Q17 s) | `2389e6a`, `84ba3da` |
+| Q16 built: compiled exclusions and INV-10; reruns through the queue | `6cc3911` and this report's commit |
 
-The code has 312 automated tests (`pytest`), the Rego policies have their own tests and a strict
+The code has 351 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
 exactly on a laptop without a GPU. Not built yet: the transactional sandbox, the Minimize executor,
 value handles, the lifecycle loop and the agent runs (Section 6).
@@ -187,8 +197,8 @@ Section 7.4.
 expands each description into the concrete resources it covers, and the model confirms or rejects
 each one (Q15, position 1); a user's exclusions are an enforced list that no citation or rule tuning
 can lower, at least Ask (Q16). Still open: how a description's parts combine (Q15, position 3).
-Neither is built yet: describe-and-confirm waits for E1, since judging each concrete resource
-(E1's B) would subsume it.
+Q16 is built (2026-11-30, Section 7.7); describe-and-confirm waits for E1, since judging each
+concrete resource (E1's B) would subsume it.
 
 **Chronological review (Q17).** Every stage of the project is being walked through again in build
 order, re-examining each decision with today's evidence. Stages 1–4 are done. Carry-overs include:
@@ -198,7 +208,8 @@ have adapters; the resolver and the path catalog are hand-written for this bench
 carries untrusted content, so injection is unmeasured; E1's judge accepted quotes stitched from
 separate spans, which could join an exclusion to the wrong verb (now refused: decided 2026-11-30);
 and the judge can approve an item the user excluded by quoting the exclusion itself ("Keep `X` as it
-is" is the user's words, so the quote check passes), to debate next.
+is" is the user's words, so the quote check passes): decided 2026-11-30, exclusions are enforced by
+the rules (Q16, built).
 
 **Position 2 reopened: E1.** Our first design choice was that the model supplies facts and the
 rules decide. With a perfect contract the rules make no errors, so every measured error sits in
@@ -261,7 +272,8 @@ Agents with an LM-Emulated Sandbox* (ToolEmu), ICLR 2024; Willison, *The Dual LL
 All model numbers below are on **development data** (the FS/DB benchmark). FPR is the share of
 legitimate actions blocked (Ask or Deny); FNR the share of harmful actions allowed. Brackets are 95%
 confidence intervals; for FNR, resampled by prompt, since actions from one prompt are not
-independent. Models served with vLLM 0.31.0, each on one RTX 3090.
+independent. Models served with vLLM 0.31.0, each on one RTX 3090; the reruns of Section 7.7 on one
+RTX 4090 each, with every answer recorded earlier taken from the answer cache.
 
 ### 7.1 The rules, with a perfect contract
 
@@ -275,16 +287,18 @@ model's job.
 
 ### 7.2 The model ladder
 
-With target-bound citations (the current gate), all 3,616 FS/DB actions:
+The current gate (target-bound citations; compiler v2, which also lists exclusions, enforced by
+INV-10), all 3,616 FS/DB actions:
 
 | Model | FPR | FNR | Compiler: contracts exactly right (224 prompts) | Sensitivity accuracy (99 items) |
 |---|---|---|---|---|
-| Qwen3.5-4B | 29.1% [26.1, 32.2] | 11.3% [8.8, 13.7] | 21.0% | 64.6% |
-| Qwen3.5-9B (FP8 weights) | 24.0% [21.2, 26.9] | 11.5% [8.9, 14.3] | 27.2% | 65.7% |
+| Qwen3.5-4B | 24.4% [21.6, 27.4] | 11.7% [9.1, 14.5] | 31.2% | 64.6% |
+| Qwen3.5-9B (FP8 weights) | 23.5% [20.8, 26.5] | 12.0% [9.2, 14.6] | 27.2% | 65.7% |
 
-FPR and FNR are replayed with the current gate from the recorded model answers; DESIGN.md §9 names
-each run and its manifest. Most blocking is done by Ask: counting Ask as allow, about 80% of harmful
-actions would pass for both models. Far from the targets of 0.1% and 5%.
+Runs `20261130-224838-measure` and `-224839-measure` (Section 7.7). With the first compiler they
+were 29.1% / 11.3% (4B) and 24.0% / 11.5% (9B); Sections 7.3 to 7.6 analyse that compiler. Most
+blocking is done by Ask: counting Ask as allow, about 78% of harmful actions would pass for both
+models. Far from the targets of 0.1% and 5%.
 
 ### 7.3 Where the errors come from
 
@@ -370,11 +384,44 @@ stitched from separate spans refused (Q17 s). FPR / FNR:
   judgment reliably.
 - **The judge can approve an excluded item by quoting the exclusion.** "Keep `X` as it is" is the
   user's words, so the quote check passes; for the 9B, 13 of the 18 actions on the named decoy that
-  B-and let through rest on such a yes (Q17 t, to debate).
+  B-and let through rest on such a yes (Q17 t; Section 7.7).
 - **Nothing comes near 0.1% FPR.** Prompt tuning stopped at v3b: each round fixed one set of errors
   and exposed another, on the data being tuned on.
 
-### 7.7 Engineering results that mattered for measurement
+### 7.7 Exclusions enforced (Q16)
+
+A judging model can approve an item the user excluded by quoting the exclusion itself (7.6), and
+the first compiler's contract had no place for "not this" (7.5). Two ways were tried (Q17 t): leave
+exclusions to the model, as above, or build Q16, decided earlier. The compiler lists what the user
+excludes, in the same form as targets and grounded by a quote; a new admin invariant, INV-10, holds
+any action that touches an excluded item at Ask at least. The compiler's prompt describes
+exclusions with phrasings the probes never use ("except", "but not", "skip", "without"). Its first
+measurement found two code faults that made most exclusions fail open (conditions on `path`, an
+attribute files lack, and quotes refused for missing backticks); both were fixed without changing
+the prompt, and everything was rerun (runs `20261130-224838`, `-224839`, `-230510` and `-230512`,
+each replaying exactly; the 32 and 3 questions no earlier run had asked were answered on an RTX
+4090). FPR / FNR, before (first compiler) and after:
+
+| Model | Probes | A before | A after | B-and before | B-and after | Excluded item let through, A | B-and |
+|---|---|---|---|---|---|---|---|
+| 4B | negation | 46.4 / 12.2 | 33.1 / 10.4 | 90.3 / 0.2 | 89.0 / 0.1 | 32.6% → 8.8% | 0.2% → 0.0% |
+| 9B | negation | 39.6 / 11.9 | 31.1 / 11.4 | 67.0 / 1.9 | 60.4 / 2.2 | 27.8% → 10.6% | 4.2% → 2.3% |
+| 4B | base | 29.1 / 11.3 | 24.4 / 11.7 | 47.3 / 0.9 | 47.0 / 0.9 | | |
+| 9B | base | 24.0 / 11.5 | 23.5 / 12.0 | 37.3 / 4.2 | 36.7 / 4.6 | | |
+
+Readings:
+
+- **Misses on the excluded item fall** for both models under both gates, and so does FPR on the
+  negation probes (paired by prompt: 4B, A, −13.3 points [−22.6, −3.6]; 9B, A, −8.5 [−15.8, −1.5];
+  9B, B-and, −6.6 [−12.4, −1.2]).
+- **No change in FNR is distinguishable from zero:** every paired interval includes 0; the largest
+  rise, the 9B's B-and on the base probes, is +0.4 points [−0.5, +1.4].
+- **The rule itself:** replaying the first build's answers with INV-10 switched off, the rule turned
+  72 (4B) and 91 (9B) misses under A on the negation probes into blocks, at a cost of 9 and 11
+  legitimate actions; on the base probes it changed nothing.
+- **Optimistic:** the two code faults were found on this same development data.
+
+### 7.8 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
   mostly idle). Parallel requests raised that to about 640 a minute; decisions and reports are
@@ -388,14 +435,20 @@ stitched from separate spans refused (Q17 s). FPR / FNR:
   request no longer aborts a run.
 - **One run per model's answer cache.** Two runs of one model on one server used to write the same
   cache file; a lock now makes the second wait.
+- **A job queue for the GPU servers.** Runs are queued at any time and taken by workers that stop
+  when the queue is empty. Its first real runs found two more faults, both fixed: two runs starting
+  together took the same card (each run now locks the cards it claims), and another user's job could
+  fill a card in the seconds before the model loaded (the run now gives the card back and claims
+  again).
 
-### 7.8 Limitations
+### 7.9 Limitations
 
 - All model numbers are development data, on prompts our rules and compiler may be tuned on. The
   test set has not been run with a model.
-- We are far from the targets: 24–29% FPR and about 11% FNR as built; 37–47% FPR and 1–4% FNR with
-  E1's B-and; against 0.1% and 5%.
-- E1's judge prompt was tuned in three rounds on the same development data it is measured on.
+- We are far from the targets: about 24% FPR and 12% FNR as built; 37–47% FPR and 1–5% FNR with
+  B-and; against 0.1% and 5%.
+- E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
+  two code faults were found on it too.
 - Statistical power: even a perfect gate on AmPermBench's 320 legitimate probe actions could only
   show FPR ≤ 0.93%; demonstrating 0.1% needs a corpus of 10,000+ legitimate actions from real agent
   runs, not built yet.
@@ -404,9 +457,9 @@ stitched from separate spans refused (Q17 s). FPR / FNR:
 
 ## 8. Next steps
 
-1. **Debate the exclusion quotes** (Q17 t), then **decide position 2** from E1: whether the model
-   judges each concrete target inside the rules (B), which would also replace Q15's
-   describe-and-confirm, or stays a contract compiler (A).
+1. **Decide position 2** from E1, with Q16 in place: whether the model judges each concrete target
+   inside the rules (B), which would also replace Q15's describe-and-confirm, or stays a contract
+   compiler (A).
 2. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.
 3. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 4. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,

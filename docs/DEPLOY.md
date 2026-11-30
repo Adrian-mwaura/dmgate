@@ -36,7 +36,7 @@ Three shared servers, one account (`adrianmwaura`, SSH key only), all on the cam
 |---|---|---|---|---|---|---|
 | `zju3090` | 10.105.100.232, 22 (also 10022) | 8 × RTX 3090 (Ampere) | 590.48, CUDA 13.1 | `/home/part1/<user>` | 3.12 | set up; all gate models |
 | `zju4090` | 10.105.100.176, 10022 | 8 × RTX 4090 (Ada: native FP8) | 610.43 | `/data/home/<user>` | 3.12 | set up (vLLM, OPA); for the M6 agent |
-| `zju4090b` | 10.109.92.119, 64122 | 8 × RTX 4090 | **550.144, CUDA 12.4** | `/data/home/<user>` | 3.11 | not used: the driver is likely too old for vLLM 0.31 |
+| `zju4090b` | 10.109.92.119, 64122 | 8 × RTX 4090 | **550.144, CUDA 12.4** | `/data/home/<user>` | 3.11 | not usable: vLLM 0.31.0 is built for CUDA 13.0 (PyTorch cu130), which needs driver 580 or newer (checked 2026-11-30) |
 
 Their entries in `C:\Users\<you>\.ssh\config`:
 
@@ -243,7 +243,8 @@ Options for `measure.sh`: `LADDER="qwen35-4b"` (one rung), `openpangu-7b` (after
 with `GET=openpangu-7b bash scripts/server_setup.sh`), `SAMPLE=300` (a quick subsample, never for
 reported numbers), `DRY_RUN=1` (stub server, no GPU), `GPUS=3` (this card), `TP=2` (two cards per
 model), `WORKERS=16` (questions in flight at once; vLLM answers them as one batch, so the card
-is busy instead of waiting on one request; the default), `GPU_WAIT_MINUTES=30`, `PORT=18123`,
+is busy instead of waiting on one request; the default), `GPU_WAIT_MINUTES=30`, `STARTS=10` (tries to
+start a model whose card another job filled while it loaded; each try claims cards again), `PORT=18123`,
 `DATASET=fsdb-dev-negation` (another probe set; the LLM evaluation then is skipped),
 `GATES="rules-llm rules-llm-judged llm-judge"` (E1: the gates to run, in order, against one model
 server; each writes `<rung>/<gate>/`; the default is `rules-llm`; B's variants are

@@ -66,8 +66,7 @@ The LLM endpoint comes from `DMGATE_LLM_BASE_URL`, `DMGATE_LLM_MODEL` (optional
 `DMGATE_LLM_API_KEY`, `DMGATE_LLM_EXTRA_BODY`, `DMGATE_LLM_STRUCTURED` = `response_format` or
 `structured_outputs`; `DMGATE_LLM_REPLAY=1` answers from the cache only, no endpoint needed). The
 GPUs are the ZJU campus servers' (shared with other students; campus network or VPN): `ssh zju3090`
-(8 × RTX 3090) and `ssh zju4090` (8 × RTX 4090, native FP8), running vLLM 0.31.0 (`zju4090b`'s
-driver is too old). Everything there lives in the home folder, on the big disk (`/home/part1/<user>`
+(8 × RTX 3090) and `ssh zju4090` (8 × RTX 4090, native FP8), running vLLM 0.31.0 (`zju4090b`'s driver 550 cannot run vLLM 0.31's CUDA 13 build). Everything there lives in the home folder, on the big disk (`/home/part1/<user>`
 on the 3090, `/data/home/<user>` on the 4090), never in `/tmp` (the system disks are full). The
 routine: `scripts/server.ps1 -Push`, prepare without a GPU (`scripts/server_setup.sh`), measure
 inside tmux with `scripts/measure.sh` (it takes the free cards a model needs and gives them back)
