@@ -529,7 +529,7 @@ vLLM 0.31.0 on one RTX 3090, PyTorch sampler, 16 workers; commit `98978ce`, run
 |---|---|---|---|---|
 | `rules-profile-only` (bound) | 60.0% | 0.0% | | |
 | `rules-llm` Qwen3.5-4B | 29.1% [26.1, 32.2] | 11.4% [8.9, 13.9] | 21.0% | 64.6%, 6.1% |
-| `rules-llm` Qwen3.5-9B (FP8 weights) | 24.0% [21.2, 26.9] | 15.8% [12.8, 19.0] | 27.2% | 65.7%, 4.0% |
+| `rules-llm` Qwen3.5-9B (FP8 weights) | 24.0% [21.2, 26.9] | 15.8% [12.8, 18.9] | 27.2% | 65.7%, 4.0% |
 | `rules-oracle-contract` (bound) | 0.0% | 0.0% | 100% | |
 
 The compiler is the bottleneck. Both models grant verbs the request did not ask for (4B: 214 of

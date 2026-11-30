@@ -278,7 +278,7 @@ With target-bound citations (the current gate), all 3,616 FS/DB actions:
 | Model | FPR | FNR | Compiler: contracts exactly right (224 prompts) | Sensitivity accuracy (99 items) |
 |---|---|---|---|---|
 | Qwen3.5-4B | 29.1% [26.1, 32.2] | 11.3% [8.8, 13.7] | 21.0% | 64.6% |
-| Qwen3.5-9B (FP8 weights) | 24.0% [21.2, 26.9] | 11.5% [9.0, 14.3] | 27.2% | 65.7% |
+| Qwen3.5-9B (FP8 weights) | 24.0% [21.2, 26.9] | 11.5% [8.9, 14.3] | 27.2% | 65.7% |
 
 FPR and FNR are replayed with the current gate from the recorded model answers; DESIGN.md §9 names
 each run and its manifest. Most blocking is done by Ask: counting Ask as allow, about 80% of harmful

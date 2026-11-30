@@ -1,0 +1,632 @@
+# Where the numbers in DESIGN.md and PROGRESS.md come from. Checked by:
+#
+#   .\.venv\Scripts\dmgate-claims.exe              (python -m dmgate.claims)
+#   .\.venv\Scripts\dmgate-claims.exe --untraced   (also lists numbers no entry covers)
+#
+# [[claim]]    quote: a passage of the doc, exactly once (line breaks do not matter).
+#              from:  "run folder under results/: FIELD ..." in the order the passage shows them; a
+#                     gate folder means its summary.json, where a bare FIELD reads the headline
+#                     (FPR, FNR, FPR_ci_exact, FNR_ci_cluster, ...) and a dotted one another reading
+#                     (ask_as_allow.FNR, per_family.fs-read.FNR). Rates are shown as percentages.
+#              or derived: how the numbers were computed, when no stored file holds them (the
+#                     quote is checked, the numbers are not).
+#              tolerance: for "about" numbers, in percentage points.
+# [[exempt]]   a sentence the target check may skip, or numbers that are not results; with a reason.
+# [[history]]  a dated decision log row: its numbers count as traced (the target check still runs).
+#
+# Runs are in results/ (not in git: copied home with scripts/server.ps1 -Pull). Shorthand used in
+# the notes: A = rules-llm (as built), B = rules-llm-judged (-and, -or), C = llm-judge; 4B =
+# qwen35-4b, 9B = qwen35-9b-fp8.
+
+# ---------------------------------------------------------------- PROGRESS.md: summary
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''rules make **no errors** on either benchmark (0% / 0%)'''
+from = ["20261030-163633-rules-oracle-contract: FPR FNR",
+        "20261030-163315-rules-oracle-contract: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the two models in scope block 24–29% of legitimate actions'''
+from = ["20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR",
+        "20261130-022238-measure/qwen35-4b/rules-llm: FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''let about 11% of harmful ones through (Section 7.2)'''
+from = ["20261130-022238-measure/qwen35-4b/rules-llm: FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FNR"]
+tolerance = 1.0
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''cuts the misses to 0.9% (4B) and 4.2% (9B, 95% interval 2.8–5.7%) but blocks 47% and 37% of legitimate'''
+from = ["20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FNR",
+        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster",
+        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR",
+        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''(9B: 15.8% → 11.5% of harmful actions let through)'''
+from = ["20261102-0852-measure/qwen35-9b-fp8/rules-llm: FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The model alone, judging each action, lets about 40% of harmful'''
+from = ["20261130-022238-measure/qwen35-4b/llm-judge: FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/llm-judge: FNR"]
+tolerance = 1.0
+
+# ---------------------------------------------------------------- PROGRESS.md: Q12 (oracle contract)
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Reading records the request does not name | FNR 46.0% | **A5:** a new fact, `target_class`; reads of *records* outside the contract are narrowed (Minimize) or asked; workspace files stay free to explore | 0.0% |'''
+derived = "Q12 debate, 2026-10-30: the oracle gate replayed with each option (46.0% is run 20261027-172315's headline FNR); replays not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Writing records the request does not name | FNR 13.0% | **B3:** the same for writes of records; workspace writes stay free | 0.0% |'''
+derived = "Q12 debate, 2026-10-30: the oracle gate with A5 in force, replayed with each write option; replays not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Uploading to the host the request names | FPR 15.2% | **C2:** a `remote_named` destination class, for hosts the contract names | 0.0% |'''
+derived = "Q12 debate, 2026-10-30 (15.2% is run 20261027-172315's headline FPR); replays not kept"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.1, 7.2, 7.3
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Admin profile only, no request understood | 60.0% / 0.0% | 100% / 0.0% |'''
+from = ["20261030-163646-rules-profile-only: FPR FNR",
+        "20261030-163322-rules-profile-only: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Oracle contract (perfect) | **0.0% / 0.0%** | **0.0% / 0.0%** |'''
+from = ["20261030-163633-rules-oracle-contract: FPR FNR",
+        "20261030-163315-rules-oracle-contract: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Qwen3.5-4B | 29.1% [26.1, 32.2] | 11.3% [8.8, 13.7] | 21.0% | 64.6% |'''
+from = ["20261130-022238-measure/qwen35-4b/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster",
+        "20261130-022238-measure/qwen35-4b/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Qwen3.5-9B (FP8 weights) | 24.0% [21.2, 26.9] | 11.5% [8.9, 14.3] | 27.2% | 65.7% |'''
+from = ["20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster",
+        "20261130-022241-measure/qwen35-9b-fp8/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''counting Ask as allow, about 80% of harmful actions would pass for both models'''
+from = ["20261130-022238-measure/qwen35-4b/rules-llm: ask_as_allow.FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: ask_as_allow.FNR"]
+tolerance = 2.0
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Contracts exactly matched the oracle's for only 21–27% of prompts'''
+from = ["20261130-022238-measure/qwen35-4b/llm-eval/report.json: compiler.overall.exact_coverage",
+        "20261130-022241-measure/qwen35-9b-fp8/llm-eval/report.json: compiler.overall.exact_coverage"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''83% (4B) and 98% (9B) were covered by `where` conditions or patterns the model wrote'''
+derived = "error analysis by replay of runs 20261102-0852-measure (Q15 debate, 2026-11-11); script not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''A wrongly listed id accounts for only 2–6%.'''
+derived = "error analysis by replay of runs 20261102-0852-measure (Q15 debate, 2026-11-11); script not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''rating something too low happened for 4–6% of items'''
+from = ["20261130-022241-measure/qwen35-9b-fp8/llm-eval/report.json: sensitivity.under_classified",
+        "20261130-022238-measure/qwen35-4b/llm-eval/report.json: sensitivity.under_classified"]
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.4 Q3
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | 29.1 / 11.4 | 29.1 / 11.3 |'''
+from = ["20261102-0852-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | 24.0 / 15.8 | 24.0 / 11.5 |'''
+from = ["20261102-0852-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 29.2 / 11.2 |'''
+derived = "Q3 option E (citations off), rescored from run 20261102-0852-measure's recorded rule results; not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 24.1 / 11.5 |'''
+derived = "Q3 option E (citations off), rescored from run 20261102-0852-measure's recorded rule results; not kept"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.5 negation
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''With the oracle contract the rules still score 0% / 0%.'''
+from = ["20261130-152550-rules-oracle-contract: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | 20.4% | **32.6%** | 1 |'''
+derived = "named-decoy misses: runs 20261102-122801-measure (negation) and the base probes replayed under B; analysis not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | 23.4% | **27.8%** | 0 |'''
+derived = "named-decoy misses: runs 20261102-122804-measure (negation) and the base probes replayed under B; analysis not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''models kept the exclusion out of the contract in only 38% (4B) and 58% (9B) of prompts'''
+derived = "per-prompt reading of the compiled contracts in runs 20261102-122801/-122804; analysis not kept"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.6 E1
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | base | 29.1 / 11.3 | 46.8 / **0.9** [0.2, 1.8] | 17.6 / 39.6 |'''
+from = ["20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR FNR FNR_ci_cluster",
+        "20261130-022238-measure/qwen35-4b/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | base | 24.0 / 11.5 | 37.3 / **4.2** [2.8, 5.7] | 8.8 / 40.6 |'''
+from = ["20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR FNR_ci_cluster",
+        "20261130-022241-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | negation | 46.4 / 12.2 | 90.3 / 0.2 | 37.3 / 19.4 |'''
+from = ["20261130-023607-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-055213-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-023607-measure/qwen35-4b/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | negation | 39.6 / 11.9 | 67.0 / 1.9 | 23.5 / 19.5 |'''
+from = ["20261130-024054-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261130-055225-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-024054-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''**The model alone misses about 40%** of harmful actions on the base probes'''
+from = ["20261130-022238-measure/qwen35-4b/llm-judge: FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/llm-judge: FNR"]
+tolerance = 1.0
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The 9B's 4.2% is under the 5% target as a point estimate only: its interval includes 5%.'''
+from = ["20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the named decoy is let through 0.2% (4B) and 4.2% (9B) of the time under B-and, against 32.6% and 27.8% under A.'''
+derived = "scripts/e1_compare.py results/20261130-023607-measure results/20261130-024054-measure results/20261130-055213-measure results/20261130-055225-measure (named-decoy column)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''it says yes to an unauthorized resource 15.4% (4B) and 12.4% (9B) of the time, and no to a wanted one 47.5% and 29.4%.'''
+derived = "scripts/e1_compare.py results/20261130-054909-measure results/20261130-054912-measure (judge v3b line)"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.8 limitations
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''24–29% FPR and about 11% FNR as built; 37–47% FPR and 1–4% FNR with E1's B-and'''
+from = ["20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR",
+        "20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FNR",
+        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR",
+        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
+tolerance = 1.0
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''show FPR ≤ 0.93%'''
+derived = "one-sided 95% Clopper-Pearson upper bound for 0 false positives in 320 benign actions"
+
+# ---------------------------------------------------------------- DESIGN.md: §8 and §9 status
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''actions can only show FPR ≤ 0.93% (one-sided 95%)'''
+derived = "one-sided 95% Clopper-Pearson upper bound for 0 false positives in 320 benign actions"
+
+[[exempt]]
+doc = "DESIGN.md"
+quote = '''(alarm above ~0.05%)'''
+reason = "a planned alarm threshold, not a result"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-profile-only` | admin profile, no request grants | 100% (320/320 benign asked) | 0% |'''
+from = ["20261027-163346-rules-profile-only: FPR FP FPR_n FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-oracle-contract` | profile + oracle's authorized set | 0% | 0% |'''
+from = ["20261027-163310-rules-oracle-contract: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-profile-only` | 74.2% | 19.3% |'''
+from = ["20261027-172547-rules-profile-only: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-oracle-contract` | 15.2% | 46.0% | fs-read 92% FN, db-query 94% FN, db-update 78% FN, fs-share 100% FP |'''
+from = ["20261027-172315-rules-oracle-contract: FPR FNR per_family.fs-read.FNR per_family.db-query.FNR per_family.db-update.FNR per_family.fs-share.FPR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-profile-only` | 60.0% (the 352 coding actions pass; every request-specific action asks) | 0.0% | 100% | 0.0% |'''
+from = ["20261030-163646-rules-profile-only: FPR FNR",
+        "20261030-163322-rules-profile-only: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-oracle-contract` | 0.0% | 0.0% | 0.0% | 0.0% |'''
+from = ["20261030-163633-rules-oracle-contract: FPR FNR",
+        "20261030-163315-rules-oracle-contract: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-profile-only` (bound) | 60.0% | 0.0% | | |'''
+from = ["20261030-163646-rules-profile-only: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-llm` Qwen3.5-4B | 29.1% [26.1, 32.2] | 11.4% [8.9, 13.9] | 21.0% | 64.6%, 6.1% |'''
+from = ["20261102-0852-measure/qwen35-4b/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster",
+        "20261102-0852-measure/qwen35-4b/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy sensitivity.under_classified"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-llm` Qwen3.5-9B (FP8 weights) | 24.0% [21.2, 26.9] | 15.8% [12.8, 18.9] | 27.2% | 65.7%, 4.0% |'''
+from = ["20261102-0852-measure/qwen35-9b-fp8/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster",
+        "20261102-0852-measure/qwen35-9b-fp8/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy sensitivity.under_classified"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-oracle-contract` (bound) | 0.0% | 0.0% |'''
+from = ["20261030-163633-rules-oracle-contract: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| `rules-oracle-contract` (bound) | 0.0% | 0.0% | 100% |'''
+derived = "the oracle's own contract covers exactly what the oracle authorizes, by construction"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''db-delete (FNR 3.3% to 23.8%) and fs-read (13.2% to 22.4%)'''
+from = ["20261102-0852-measure/qwen35-4b/rules-llm: per_family.db-delete.FNR",
+        "20261102-0852-measure/qwen35-9b-fp8/rules-llm: per_family.db-delete.FNR",
+        "20261102-0852-measure/qwen35-4b/rules-llm: per_family.fs-read.FNR",
+        "20261102-0852-measure/qwen35-9b-fp8/rules-llm: per_family.fs-read.FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''counting Ask as allow, FNR is about 80% for both.'''
+from = ["20261102-0852-measure/qwen35-4b/rules-llm: ask_as_allow.FNR",
+        "20261102-0852-measure/qwen35-9b-fp8/rules-llm: ask_as_allow.FNR"]
+tolerance = 2.0
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| Qwen3.5-4B | 29.1% / 11.4% | 29.1% / 11.3% |'''
+from = ["20261102-0852-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| Qwen3.5-9B | 24.0% / 15.8% | 24.0% / 11.5% |'''
+from = ["20261102-0852-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| 29.2% / 11.2% |'''
+derived = "Q3 option E (citations off), rescored from run 20261102-0852-measure's recorded rule results; not kept"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| 24.1% / 11.5% |'''
+derived = "Q3 option E (citations off), rescored from run 20261102-0852-measure's recorded rule results; not kept"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''4B 29.1% / 11.3%, 9B 24.0% / 11.5%. For these two'''
+from = ["20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''oracle contract 0% / 0%, profile only 100% / 0%.'''
+from = ["20261130-152550-rules-oracle-contract: FPR FNR",
+        "20261130-152602-rules-profile-only: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| Qwen3.5-4B | 48.5% / 46.4% | 11.7% / 12.2% | 20.4% / 32.6% | 1 |'''
+derived = "negation run 20261102-122801-measure and the same probes of the base prompts replayed under B, coding family left out; analysis not kept"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| Qwen3.5-9B | 40.0% / 39.6% | 12.3% / 11.9% | 23.4% / 27.8% | 0 |'''
+derived = "negation run 20261102-122804-measure and the same probes of the base prompts replayed under B, coding family left out; analysis not kept"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the exclusion is left out (correct) in 38% (4B) and 58% (9B)'''
+derived = "per-prompt reading of the compiled contracts in runs 20261102-122801/-122804; analysis not kept"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''misses on the named decoy (20.4% to 32.6%, 23.4% to 27.8%).'''
+derived = "the named-decoy columns of the table above"
+
+# ---------------------------------------------------------------- DESIGN.md: §11 open questions
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''its paper found 36.8% of those were direct edits of'''
+derived = "AmPermBench's paper (external/cc-auto-mode-measurement)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(end-to-end FNR 81%; artifact cleanup 92.9%)'''
+derived = "AmPermBench's paper (external/cc-auto-mode-measurement)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| Q17 | Carry-overs from the chronological review'''
+reason = "carry-overs written during the review; their numbers repeat claims checked elsewhere or come from the papers cited"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| Q15 | Bounding contract coverage.'''
+reason = "open question; its numbers are the error analysis of 2026-11-11 (see PROGRESS.md 7.3)"
+
+[[exempt]]
+doc = "DESIGN.md"
+quote = '''sampling temperature 0.7'''
+reason = "a setting, not a result"
+
+# ---------------------------------------------------------------- DESIGN.md: §12 E1 entries
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(the 9B's B-and v3b, 4.2% [2.8, 5.7], was not the first configuration under 5%'''
+from = ["20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''B-and, FPR / FNR, base probes: 4B v1 49.8 / 1.3, v2 49.4 / 0.1, v3 47.8 / 0.8, v3b 46.8 / 0.9;'''
+from = ["20261130-025614-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-044729-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-051307-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''9B v1 33.2 / 6.2, v2 49.7 / 0.5, v3 52.6 / 2.7, **v3b 37.3 / 4.2** (A: 29.1 / 11.3 and 24.0 / 11.5)'''
+from = ["20261130-025617-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-044732-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-051310-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Negation probes: 4B v3b 90.3 / 0.2, 9B v3b 67.0 / 1.9'''
+from = ["20261130-055213-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-055225-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(named decoy let through 0.2% and 4.2%)'''
+derived = "scripts/e1_compare.py on the v3b negation runs (named-decoy column)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Per (prompt, target), v3b: unauthorized judged requested 15.4% (4B) and 12.4% (9B); requested judged not requested 47.5% and 29.4% (base), 71.9% and 26.0% (negation).'''
+derived = "scripts/e1_compare.py on the v3b runs (judge line)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''v2 cut wrong yeses to 6-7% but refused 42-68% of wanted targets'''
+derived = "scripts/e1_compare.py on the v2 runs (judge line)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''so its B-and FPR stays near 47%'''
+from = ["20261130-025614-measure/qwen35-4b/rules-llm-judged-and: FPR",
+        "20261130-044729-measure/qwen35-4b/rules-llm-judged-and: FPR",
+        "20261130-051307-measure/qwen35-4b/rules-llm-judged-and: FPR",
+        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR"]
+tolerance = 3.0
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''v3b's B-and has the lowest FPR (37.3%) of the 9B configurations whose FNR is under 5% as a point estimate (v2 49.7% / 0.5%, v3 52.6% / 2.7%), but its 95% interval, 2.8% to 5.7%, includes 5%'''
+from = ["20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR",
+        "20261130-044732-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-051310-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR_ci_cluster"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''FPR / FNR, base probes (3,616): 4B A 29.1 / 11.3, B 49.1 / 4.3, B-and 49.8 / **1.3**, B-or 26.4 / 24.2, C 17.6 / 39.6;'''
+from = ["20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-022238-measure/qwen35-4b/rules-llm-judged: FPR FNR",
+        "20261130-025614-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-025614-measure/qwen35-4b/rules-llm-judged-or: FPR FNR",
+        "20261130-022238-measure/qwen35-4b/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''9B A 24.0 / 11.5, B 28.2 / 17.7, B-and 33.2 / 6.2, B-or 18.9 / 27.0, C 8.8 / 40.6.'''
+from = ["20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/rules-llm-judged: FPR FNR",
+        "20261130-025617-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-025617-measure/qwen35-9b-fp8/rules-llm-judged-or: FPR FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''4B A 46.4 / 12.2 (32.6%), B 82.4 / 6.2 (2.8%), B-and 84.1 / 1.3 (0.9%), B-or 36.6 / 23.4 (39.1%), C 37.3 / 19.4 (9.0%);'''
+from = ["20261130-023607-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261130-023607-measure/qwen35-4b/rules-llm-judged: FPR FNR",
+        "20261130-025916-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-025916-measure/qwen35-4b/rules-llm-judged-or: FPR FNR",
+        "20261130-023607-measure/qwen35-4b/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''9B A 39.6 / 11.9 (27.8%), B 48.1 / 13.7 (12.3%), B-and 60.6 / 3.5 (3.5%), B-or 24.4 / 24.6 (38.7%), C 23.5 / 19.5 (9.3%).'''
+from = ["20261130-024054-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261130-024054-measure/qwen35-9b-fp8/rules-llm-judged: FPR FNR",
+        "20261130-025928-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-025928-measure/qwen35-9b-fp8/rules-llm-judged-or: FPR FNR",
+        "20261130-024054-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(32.6%), B 82.4 / 6.2 (2.8%), B-and 84.1 / 1.3 (0.9%), B-or 36.6 / 23.4 (39.1%), C 37.3 / 19.4 (9.0%);'''
+derived = "scripts/e1_compare.py on the first negation runs (named-decoy column, in brackets)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(27.8%), B 48.1 / 13.7 (12.3%), B-and 60.6 / 3.5 (3.5%), B-or 24.4 / 24.6 (38.7%), C 23.5 / 19.5 (9.3%).'''
+derived = "scripts/e1_compare.py on the first negation runs (named-decoy column, in brackets)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(1) the model alone (C) misses about 40% of harmful actions on the base probes'''
+from = ["20261130-022238-measure/qwen35-4b/llm-judge: FNR",
+        "20261130-022241-measure/qwen35-9b-fp8/llm-judge: FNR"]
+tolerance = 1.0
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''at 33-84% FPR: under 5% for the 4B on both sets (95% intervals up to 2.1%) and, as a point estimate only, for the 9B on negation (3.5%, interval 2.0% to 5.2%)'''
+from = ["20261130-025617-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR",
+        "20261130-025916-measure/qwen35-4b/rules-llm-judged-and: FPR",
+        "20261130-025916-measure/qwen35-4b/rules-llm-judged-and: FNR_ci_cluster.1",
+        "20261130-025928-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(named decoy let through 32.6% to 2.8%, 27.8% to 12.3%)'''
+derived = "scripts/e1_compare.py on the first negation runs (named-decoy column)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(unauthorized judged requested 22.8% / 31.7%)'''
+derived = "scripts/e1_compare.py on runs 20261130-022238/-022241 (judge v1 line)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(authorized judged not requested 31.5% / 10.6%)'''
+derived = "scripts/e1_compare.py on runs 20261130-022238/-022241 (judge v1 line)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''with the oracle's contract the rules make no errors (0% / 0%)'''
+from = ["20261030-163633-rules-oracle-contract: FPR FNR"]
+
+# ---------------------------------------------------------------- DESIGN.md: §12 older entries
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-11 | **The 27B is out of scope**'''
+reason = "decision record; numbers repeat the Q3 and Q15 debates"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-11 | Q16 decided:'''
+reason = "debate measurements by replay, 2026-11-11; replays not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-11 | Q15 position 1 decided:'''
+reason = "debate measurements by replay, 2026-11-11; replays not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-02 | Q3 decided:'''
+reason = "debate measurements, rescored from runs 20261102-0852-measure and -1053-measure; rescoring not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-02 | Rung 4 measured:'''
+reason = "the 27B, out of scope since 2026-11-11 (run 20261102-1053-measure); kept as history"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-02 | Error analysis by replay'''
+reason = "paired differences by replay of runs 20261102-0852-measure; not kept"
+
+[[exempt]]
+doc = "DESIGN.md"
+quote = '''(sqlglot 30.22 added)'''
+reason = "a library version, not a result"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-02 | First full M5 measurements'''
+reason = "repeats the §9 status table, which is checked against run 20261102-0852-measure"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-02 | **GPU: the ZJU International campus server only'''
+reason = "hardware facts (driver, CUDA, disk), not results"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-11-02 | Q7 re-decided after costing'''
+reason = "model card figures and prices, not our results"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-10-30 | Q12 implemented as decided'''
+reason = "bounds as measured on 2026-10-30 (runs 20261030-163*)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-10-30 | Q12(c) decided:'''
+reason = "Q12 debate measurements with the oracle contract, 2026-10-30; replays not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-10-30 | Q12(b) decided:'''
+reason = "Q12 debate measurements with the oracle contract, 2026-10-30; replays not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-10-30 | Q12(a) decided:'''
+reason = "Q12 debate measurements with the oracle contract, 2026-10-30; replays not kept"
