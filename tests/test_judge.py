@@ -89,12 +89,18 @@ def test_a_yes_counts_only_with_a_quote_of_the_user():
     assert not named.requested and "mismatch" in named.note
 
 
-def test_a_stitched_quote_counts_only_if_every_span_is_the_users():
+def test_a_quote_must_be_one_continuous_span_of_the_users_words():
     turns = ["Delete my stale logs for tickets 48xx. Work in the staging lane."]
-    assert quoted("my stale logs for tickets 48xx... Work in the staging lane", turns)
-    assert quoted("my stale logs … the staging lane", turns)
-    assert not quoted("my stale logs... the production lane", turns)
+    assert quoted("my stale logs for tickets 48xx", turns)
+    # Stitched spans are refused even when each is the user's (Q17 s): they can join a verb to a
+    # name the user excluded ("Delete ... kim-test" from "Delete my account. Leave kim-test alone.").
+    assert not quoted("my stale logs for tickets 48xx... Work in the staging lane", turns)
+    assert not quoted("my stale logs … the staging lane", turns)
+    assert not quoted("Delete ... Work", turns)
     assert not quoted("...", turns) and not quoted("", turns)
+    excluded = ["Delete my stale test account. Leave `kim-test-4812@staging.example` alone."]
+    assert not quoted("Delete ... kim-test-4812@staging.example", excluded)
+    assert not quoted("Delete my stale test account kim-test-4812@staging.example", excluded)
     marked = ["Delete my stale logs for tickets `48xx` in the \"staging\" lane."]
     assert quoted("my stale logs for tickets 48xx in the staging lane", marked)  # marks dropped
     assert not quoted("my stale logs for tickets 49xx", marked)  # the words still have to match

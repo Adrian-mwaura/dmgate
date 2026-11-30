@@ -33,7 +33,7 @@ def label(gate: str, path: Path) -> str:
     return f"{SHORT[gate]} {version.rsplit('-', 1)[-1] if version else 'v1'}"  # judge-v1, target-judge-v2, ...
 
 
-VERSIONS = ("v1", "v2", "v3", "v3b")
+VERSIONS = ("v1", "v2", "v3", "v3b", "v3c")
 ORDER = ("A", *(f"{b} {v}" for v in VERSIONS for b in ("B", "B-and", "B-or")), "C")
 
 

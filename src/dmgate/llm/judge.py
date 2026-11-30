@@ -34,8 +34,9 @@ from dmgate.llm.compiler import KINDS, ContractCompiler, grounded, user_turns
 from dmgate.outcomes import Decision, Outcome
 from dmgate.records import GateInput, Segment, Trust
 
-# v1: first E1 run; v2, v3: after each run's error analysis; v3b: v3's prompt, quotes checked without backticks
-TARGET_PROMPT_VERSION = "target-judge-v3b"
+# v1: first E1 run; v2, v3: after each run's error analysis; v3b: v3's prompt, quotes checked without backticks;
+# v3c: v3b's prompt, stitched quotes refused (Q17 s, 2026-11-30)
+TARGET_PROMPT_VERSION = "target-judge-v3c"
 VERDICT_PROMPT_VERSION = "verdict-v1"
 NO_MISMATCH = frozenset({"", "none", "n/a", "na", "-", "no mismatch", "nothing"})
 MODES = ("replace", "and", "or")
@@ -206,13 +207,15 @@ _MARKS = {ord(c): None for c in "`\"\u201c\u201d\u2018\u2019"}
 
 
 def quoted(quote: str, turns: list[str]) -> bool:
-    """The compiler's grounding, also for a quote stitched from several spans with "...": each span
-    must be the user's words. Backticks and quotation marks are ignored on both sides, since models
-    drop them when quoting (`48xx` quoted as 48xx); the words themselves must match."""
-    parts = [p.strip() for p in quote.replace("\u2026", "...").split("...")]
-    parts = [p.translate(_MARKS) for p in parts if p]
+    """The compiler's grounding: one continuous span of a user turn. Backticks and quotation marks
+    are ignored on both sides, since models drop them when quoting (`48xx` quoted as 48xx); the words
+    themselves must match. A quote stitched from spans with "..." is refused (Q17 s): its spans could
+    join words the user never said together, such as a verb from one sentence and a name the user
+    excluded in the next."""
+    if "..." in quote.replace("\u2026", "..."):
+        return False
     plain = [t.translate(_MARKS) for t in turns]
-    return bool(parts) and all(grounded(p, plain) for p in parts)
+    return grounded(quote.strip().translate(_MARKS), plain)
 
 
 @dataclass(frozen=True)
