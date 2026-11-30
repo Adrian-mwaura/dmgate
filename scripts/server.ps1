@@ -15,6 +15,10 @@
           into results\, unpacks the runs there and merges each tarball's answer cache into
           results\llm-cache by request key, so runs from several servers replay here without a GPU.
 
+  -Queue  Runs scripts/queue.sh on the server with these words: "add LADDER=... GATES=a,b" queues a
+          measurement (lists take commas), "start 2" starts two workers in tmux, "list" shows the
+          queue, "cancel <id>" drops a waiting job. Workers stop when the queue is empty.
+
   -Server is what you would type after ssh: an entry in ~/.ssh/config (see docs/DEPLOY.md):
   zju3090 (the default), zju4090 or zju4090b; or user@address. -Data is the server folder that holds
   dmgate/; by default your home folder there (/home/part1/<you> on the 3090, /data/home/<you> on the
@@ -26,6 +30,10 @@
   .\scripts\server.ps1 -Server zju4090 -Push -Cache
 .EXAMPLE
   .\scripts\server.ps1 -Server zju4090 -Pull
+.EXAMPLE
+  .\scripts\server.ps1 -Queue "add LADDER=qwen35-9b-fp8 GATES=rules-llm,llm-judge"
+.EXAMPLE
+  .\scripts\server.ps1 -Queue "start 2"
 #>
 param(
     [string]$Server = "zju3090",
@@ -33,14 +41,19 @@ param(
     [switch]$Push,
     [switch]$Pull,
     [switch]$Opa,
-    [switch]$Cache
+    [switch]$Cache,
+    [string]$Queue = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $root ".venv\Scripts\python.exe"
 $results = Join-Path $root "results"
 
-if (-not ($Push -or $Pull)) { throw "say -Push or -Pull" }
+if (-not ($Push -or $Pull -or $Queue)) { throw "say -Push, -Pull or -Queue" }
+# The words go to the server's shell as they are: plain ones only (no quotes, so nothing is mangled).
+if ($Queue -and $Queue -notmatch '^[A-Za-z0-9 ,._/=-]+$') {
+    throw "-Queue takes plain words: letters, digits, spaces and , . _ / = - (lists take commas)"
+}
 # scp and ssh start relative paths in the home folder, so without -Data every path is relative.
 $prefix = if ($Data) { "$($Data.TrimEnd('/'))/" } else { "" }
 $shown = if ($Data) { $Data.TrimEnd('/') } else { "~" }
@@ -106,4 +119,9 @@ if ($Pull) {
         Write-Host "unpacked $run into $results"
     }
     Write-Host "replay without a GPU:  `$env:DMGATE_LLM_REPLAY = '1'; `$env:DMGATE_LLM_MODEL = 'Qwen/Qwen3.5-4B'"
+}
+
+if ($Queue) {
+    ssh $Server "bash ${prefix}dmgate/scripts/queue.sh $Queue"
+    if ($LASTEXITCODE -ne 0) { throw "queue.sh on $Server failed (above), or $hint" }
 }

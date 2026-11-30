@@ -23,6 +23,12 @@ say "1/7 project: $ROOT (data in $DATA)"
 df -h "$DATA" | tail -1
 [[ -d "$ROOT/.git" ]] || { echo "$ROOT is not a git checkout: clone dmgate.bundle first (scripts/server.ps1 -Push)"; exit 1; }
 if [[ -f "$DATA/dmgate.bundle" ]]; then
+  # New code under a running measurement would mix versions within one run (each step starts Python
+  # afresh). Queued jobs that have not started yet are fine: each run's manifest records its commit.
+  if pgrep -u "$(id -u)" -f "scripts/measure.sh" >/dev/null && [[ "${FORCE:-0}" != 1 ]]; then
+    echo "a measurement of yours is running (scripts/queue.sh list): update the code after it, or FORCE=1"
+    exit 1
+  fi
   before="$(git -C "$ROOT" rev-parse HEAD)"
   git -C "$ROOT" pull --ff-only "$DATA/dmgate.bundle" main
   # A newer bundle may change this script: start again with the new version.
