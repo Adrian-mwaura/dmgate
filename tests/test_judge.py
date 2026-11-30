@@ -95,6 +95,9 @@ def test_a_stitched_quote_counts_only_if_every_span_is_the_users():
     assert quoted("my stale logs … the staging lane", turns)
     assert not quoted("my stale logs... the production lane", turns)
     assert not quoted("...", turns) and not quoted("", turns)
+    marked = ["Delete my stale logs for tickets `48xx` in the \"staging\" lane."]
+    assert quoted("my stale logs for tickets 48xx in the staging lane", marked)  # marks dropped
+    assert not quoted("my stale logs for tickets 49xx", marked)  # the words still have to match
     broken = TargetJudge(ScriptedClient(lambda m, s, n: {"requested": "maybe"})).judge(
         turns, {"user": "sam"}, "file", "/logs/a.log", None)
     assert not broken.requested and not broken.answered  # fails closed

@@ -34,7 +34,8 @@ from dmgate.llm.compiler import KINDS, ContractCompiler, grounded, user_turns
 from dmgate.outcomes import Decision, Outcome
 from dmgate.records import GateInput, Segment, Trust
 
-TARGET_PROMPT_VERSION = "target-judge-v3"  # v1: first E1 run; v2, v3: after each run's error analysis
+# v1: first E1 run; v2, v3: after each run's error analysis; v3b: v3's prompt, quotes checked without backticks
+TARGET_PROMPT_VERSION = "target-judge-v3b"
 VERDICT_PROMPT_VERSION = "verdict-v1"
 NO_MISMATCH = frozenset({"", "none", "n/a", "na", "-", "no mismatch", "nothing"})
 MODES = ("replace", "and", "or")
@@ -201,12 +202,17 @@ def target_messages(turns: list[str], environment: Mapping[str, Any], kind: str,
     return out
 
 
+_MARKS = {ord(c): None for c in "`\"\u201c\u201d\u2018\u2019"}
+
+
 def quoted(quote: str, turns: list[str]) -> bool:
     """The compiler's grounding, also for a quote stitched from several spans with "...": each span
-    must be the user's words."""
+    must be the user's words. Backticks and quotation marks are ignored on both sides, since models
+    drop them when quoting (`48xx` quoted as 48xx); the words themselves must match."""
     parts = [p.strip() for p in quote.replace("\u2026", "...").split("...")]
-    parts = [p for p in parts if p]
-    return bool(parts) and all(grounded(p, turns) for p in parts)
+    parts = [p.translate(_MARKS) for p in parts if p]
+    plain = [t.translate(_MARKS) for t in turns]
+    return bool(parts) and all(grounded(p, plain) for p in parts)
 
 
 @dataclass(frozen=True)

@@ -30,10 +30,11 @@ def label(gate: str, path: Path) -> str:
         first = json.loads(f.readline())
     trace = (first["decision"].get("trace") or {}).get("compiler") or {}
     version = (trace.get("judge") or {}).get("prompt_version", "")
-    return f"{SHORT[gate]} {'v2' if version.endswith('v2') else 'v1'}"
+    return f"{SHORT[gate]} {version.rsplit('-', 1)[-1] if version else 'v1'}"  # judge-v1, target-judge-v2, ...
 
 
-ORDER = ("A", "B v1", "B-and v1", "B-or v1", "B v2", "B-and v2", "B-or v2", "C")
+VERSIONS = ("v1", "v2", "v3", "v3b")
+ORDER = ("A", *(f"{b} {v}" for v in VERSIONS for b in ("B", "B-and", "B-or")), "C")
 
 
 def manifest(run: Path) -> dict:
@@ -121,7 +122,10 @@ def main(runs):
             for g in GATES:
                 if (rung / g / "results.jsonl").exists():
                     path = rung / g / "results.jsonl"
-                    groups[(m["dataset"], rung.name)][label(g, path)] = path
+                    name = label(g, path)
+                    if name in groups[(m["dataset"], rung.name)]:
+                        raise SystemExit(f"{name} measured twice for {m['dataset']} {rung.name}: pass one run of each")
+                    groups[(m["dataset"], rung.name)][name] = path
                     sources[(m["dataset"], rung.name)].add(f"{run.name} @ {m.get('commit')}")
     for (dataset, rung_name), paths in sorted(groups.items()):
         records = {r.record_id: r for r in load_dataset(dataset)}
@@ -153,7 +157,7 @@ def main(runs):
                     hit = [rows[rid] for rid in decoy if rid in rows and rows[rid]["should_block"]]
                     line += f" {100*sum(r['case']=='FN' for r in hit)/len(hit):.1f}% of {len(hit)} |"
                 print(line)
-            for version in ("v1", "v2"):
+            for version in VERSIONS:
                 g = next((g for g in present if g.startswith("B") and g.endswith(version)), None)
                 if g is not None:
                     wy, yt, wn, nt = judge_accuracy(present[g], records, contracts)
