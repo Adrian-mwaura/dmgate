@@ -75,18 +75,51 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
 } >"$OUT/manifest.txt"
 cat "$OUT/manifest.txt"
 
+# Cards this run holds. A card looks free in nvidia-smi until vLLM has taken its memory, a minute
+# after starting, so two of our runs starting together (two queue workers) would both pick it. Each
+# held card is therefore also locked (flock on $TMPDIR/dmgate-card-<n>.lock) for as long as the
+# run serves on it; our other runs skip locked cards. Other users' cards show as busy in nvidia-smi.
+CARD_FDS=()
+hold_cards() {  # n: lock n free cards and set CUDA_VISIBLE_DEVICES; fails, holding none, if fewer
+  local n="$1" card fd held=()
+  if ! command -v flock >/dev/null; then
+    CUDA_VISIBLE_DEVICES="$(pick_gpus "$n")" || return 1
+    return 0
+  fi
+  for card in $(idle_gpus); do
+    exec {fd}>"$TMPDIR/dmgate-card-$card.lock"
+    if flock -n "$fd"; then
+      held+=("$card")
+      CARD_FDS+=("$fd")
+    else
+      exec {fd}>&-
+    fi
+    ((${#held[@]} == n)) && break
+  done
+  if ((${#held[@]} < n)); then
+    release_cards
+    return 1
+  fi
+  CUDA_VISIBLE_DEVICES="$(IFS=,; echo "${held[*]}")"
+}
+release_cards() {
+  local fd
+  for fd in "${CARD_FDS[@]}"; do exec {fd}>&-; done
+  CARD_FDS=()
+}
+
 # Claim N cards for one rung: the given list, or the first free ones, waiting for others to finish.
 claim_cards() {
   local n="$1"
   [[ "$GPUS" == auto ]] || { export CUDA_VISIBLE_DEVICES="$GPUS"; return 0; }
-  local cards waited=0
-  until cards="$(pick_gpus "$n")"; do
+  local waited=0
+  until hold_cards "$n"; do
     ((waited == 0)) && log "waiting for $n free card(s), up to $GPU_WAIT_MINUTES min"
     ((waited >= GPU_WAIT_MINUTES)) && return 1
     sleep 60
     waited=$((waited + 1))
   done
-  export CUDA_VISIBLE_DEVICES="$cards"
+  export CUDA_VISIBLE_DEVICES
 }
 
 SERVER_PID=""
@@ -117,12 +150,14 @@ wait_ready() {  # 0 = ready, 1 = the server exited, 2 = still not answering afte
   return 2
 }
 
-stop_server() {
-  [[ -n "$SERVER_PID" ]] || return 0
-  kill "$SERVER_PID" 2>/dev/null
-  wait "$SERVER_PID" 2>/dev/null
-  SERVER_PID=""
-  [[ "$DRY_RUN" == 1 ]] || sleep 15  # let the GPU memory go before the next rung
+stop_server() {  # and give its cards back
+  if [[ -n "$SERVER_PID" ]]; then
+    kill "$SERVER_PID" 2>/dev/null
+    wait "$SERVER_PID" 2>/dev/null
+    SERVER_PID=""
+    [[ "$DRY_RUN" == 1 ]] || sleep 15  # let the GPU memory go before the next rung
+  fi
+  release_cards
 }
 trap stop_server EXIT
 
