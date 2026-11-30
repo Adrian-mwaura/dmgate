@@ -5,7 +5,9 @@ server's whole cache. Unpacking two servers' tarballs over each other would let 
 the other; merging keeps every answer instead. Entries are keyed by the exact request
 (`CachedClient.key`): a key already in the destination keeps its answer, new keys are appended.
 Two different answers for one key would mean two machines asked the same question; that is
-reported, and the destination's answer stays.
+reported, and the destination's answer stays. A tarball packed while another run was still writing
+the same cache may end in a cut-off line: that line is skipped with a warning (the complete entry
+comes with the writer's own tarball); a broken line anywhere else stops the merge.
 
     python -m dmgate.llm.merge_cache <source dir or .jsonl files...> --into results/llm-cache
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 
@@ -26,10 +29,16 @@ def merge(source: Path, destination: Path) -> tuple[int, int, int]:
                 entry = json.loads(line)
                 existing[entry["key"]] = entry["raw"]
     added, same, conflicts, new_lines = 0, 0, 0, []
-    for line in source.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        entry = json.loads(line)
+    lines = [line for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+    for n, line in enumerate(lines):
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            if n < len(lines) - 1:
+                raise
+            print(f"warning: {source}: skipped a cut-off last line (packed while still being written)",
+                  file=sys.stderr)
+            break
         if entry["key"] not in existing:
             existing[entry["key"]] = entry["raw"]
             new_lines.append(json.dumps(entry, ensure_ascii=False))

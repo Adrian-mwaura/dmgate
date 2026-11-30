@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from dmgate.llm.client import CachedClient, ScriptedClient
 from dmgate.llm.merge_cache import merge
 
@@ -38,3 +40,14 @@ def test_merging_into_a_missing_file_copies_it(tmp_path):
     a, b = tmp_path / "new" / "m.jsonl", tmp_path / "b" / "m.jsonl"
     _ask(b, "q", "S0")
     assert merge(b, a) == (1, 0, 0) and a.is_file()
+
+
+def test_a_cut_off_last_line_is_skipped_but_a_broken_middle_line_stops(tmp_path, capsys):
+    a, b = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
+    good = json.dumps({"key": "k1", "raw": ["x"]})
+    b.write_text(good + "\n" + good[:-7], encoding="utf-8")
+    assert merge(b, a) == (1, 0, 0)
+    assert "cut-off" in capsys.readouterr().err
+    b.write_text(good[:-7] + "\n" + good + "\n", encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        merge(b, a)
