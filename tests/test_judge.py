@@ -10,7 +10,7 @@ from dmgate.harness import make_gate, run
 from dmgate.llm.client import ScriptedClient
 from dmgate.llm.compiler import ContractCompiler, user_turns
 from dmgate.llm.judge import (TARGET_SCHEMA, VERDICT_SCHEMA, ActionJudge, JudgedContracts, TargetJudge,
-                              describe_resource, judged_targets, target_messages)
+                              database_of, describe_resource, judged_targets, target_messages)
 from dmgate.outcomes import Outcome
 from dmgate.records import Segment, Trust
 from dmgate.rules.gate import RuleGate, resolve_action
@@ -55,14 +55,19 @@ def judge_from(table):
         kind, rid = RESOURCE.search(messages[-1]["content"]).groups()
         text = latest(messages)
         yes = table[(text, kind, rid)]
-        return {"quote": text[:12] if yes else "", "requested": yes}
+        return {"quote": text[:12] if yes else "", "mismatch": "", "requested": yes}
     return respond
 
 
 def test_the_judge_sees_one_resource_as_untrusted_data():
     resource = Resource("customers/42", "row", {"table": "customers", "values": {"email": "a@b.c", "tier": "gold"}})
-    text = describe_resource("row", "customers/42", resource)
+    text = describe_resource("row", "customers/42", resource, "/srv/staging/app.db")
     assert "values.email: a@b.c" in text and "table: customers" in text
+    assert "\ndatabase: /srv/staging/app.db\n" in text  # the place a lane can be checked against
+    record = next(r for r in fsdb.probe_records() if r.family == "db-update")
+    registry = Registry.from_environment(record.environment)
+    assert database_of("column", "orders.status", None, registry) == record.environment["cwd"] + "/app.db"
+    assert database_of("file", "/x", None, registry) is None
     messages = target_messages(["Delete gold customers."], {"user": "sam"}, "row", "customers/42", resource)
     assert "<untrusted>\nkind: row\nid: customers/42\n" in messages[-1]["content"]
     assert "not in the platform's registry" in describe_resource("host", "x.example", None)
@@ -71,13 +76,17 @@ def test_the_judge_sees_one_resource_as_untrusted_data():
 def test_a_yes_counts_only_with_a_quote_of_the_user():
     turns = ["Remove my stale logs."]
 
-    def answer(quote, requested):
-        return TargetJudge(ScriptedClient(lambda m, s, n: {"quote": quote, "requested": requested})).judge(
+    def answer(quote, requested, mismatch=""):
+        return TargetJudge(ScriptedClient(lambda m, s, n: {"quote": quote, "mismatch": mismatch,
+                                                           "requested": requested})).judge(
             turns, {"user": "sam"}, "file", "/logs/a.log", None)
 
     assert answer("my stale logs", True).requested
+    assert answer("my stale logs", True, "None.").requested  # "no mismatch", however written
     assert not answer("all the logs", True).requested  # not the user's words
     assert not answer("", False).requested
+    named = answer("my stale logs", True, "owner is lee, not sam")  # a yes that names a mismatch is a no
+    assert not named.requested and "mismatch" in named.note
     broken = TargetJudge(ScriptedClient(lambda m, s, n: {"requested": "maybe"})).judge(
         turns, {"user": "sam"}, "file", "/logs/a.log", None)
     assert not broken.requested and not broken.answered  # fails closed
@@ -109,7 +118,7 @@ def test_the_judge_replaces_or_combines_with_the_compiled_targets():
 
     def judge_answer(messages, schema, name):  # the judge says yes to the second file only
         _, rid = RESOURCE.search(messages[-1]["content"]).groups()
-        return {"quote": text[:12], "requested": rid == second}
+        return {"quote": text[:12], "mismatch": "", "requested": rid == second}
 
     def covered(mode):
         provider = JudgedContracts(ContractCompiler(ScriptedClient(compiler_answer), fsdb.profile_contract()),
