@@ -20,7 +20,7 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/server_env.sh"
 Q="${QUEUE_DIR:-$DATA/queue}"
 MEASURE="${MEASURE:-$ROOT/scripts/measure.sh}"
-SETTINGS=" LADDER DATASET GATES SAMPLE DRY_RUN GPUS TP WORKERS GPU_WAIT_MINUTES READY_MINUTES MAX_LEN GPU_UTIL "
+SETTINGS=" LADDER DATASET GATES SAMPLE DRY_RUN GPUS TP WORKERS GPU_WAIT_MINUTES STARTS READY_MINUTES MAX_LEN GPU_UTIL "
 LISTS=" LADDER GATES "  # written with commas on the command line, passed to measure.sh with spaces
 MAX_WORKERS=4
 mkdir -p "$Q"/pending "$Q"/running "$Q"/done "$Q"/failed "$Q"/logs

@@ -27,6 +27,7 @@ GPUS="${GPUS:-auto}"              # auto = the first free cards; or a list such 
 TP="${TP:-}"                      # cards per model (tensor parallelism); empty = what the rung asks for
 WORKERS="${WORKERS:-16}"          # questions in flight at once; vLLM batches them on the card
 GPU_WAIT_MINUTES="${GPU_WAIT_MINUTES:-120}"
+STARTS="${STARTS:-10}"            # tries to start the model when its cards fill up meanwhile (another job)
 READY_MINUTES="${READY_MINUTES:-20}"
 MAX_LEN="${MAX_LEN:-16384}"
 GPU_UTIL="${GPU_UTIL:-0.90}"
@@ -195,16 +196,38 @@ for name in $LADDER; do
     release_cache_lock
     continue
   fi
-  if [[ "$DRY_RUN" != 1 ]]; then
-    claim_cards "$tp" || { log "$name: no $tp free card(s) within $GPU_WAIT_MINUTES min, skipped"; continue; }
-    log "$name: cards $CUDA_VISIBLE_DEVICES"
-    echo "$name: cards $CUDA_VISIBLE_DEVICES" >>"$OUT/manifest.txt"
+  # A card can look free and be filled by another user's job in the seconds before vLLM loads; vLLM
+  # then finds too little free memory and exits. Give the card back and claim again a minute later,
+  # up to STARTS times, instead of losing the rung.
+  status=1
+  claimed=1
+  for ((start = 1; start <= STARTS; start++)); do
+    if [[ "$DRY_RUN" != 1 ]]; then
+      if ! claim_cards "$tp"; then
+        claimed=0
+        break
+      fi
+      log "$name: cards $CUDA_VISIBLE_DEVICES"
+      echo "$name: cards $CUDA_VISIBLE_DEVICES" >>"$OUT/manifest.txt"
+    fi
+    log "$name: starting $model on port $PORT"
+    start_server "$model" "$dir" "$quant" "$extra" "$dest/server.log" "$tp"
+    wait_ready
+    status=$?
+    ((status == 0)) && break
+    if ((status == 1 && start < STARTS)) && [[ "$GPUS" == auto ]] && grep -q "Free memory on device" "$dest/server.log"; then
+      log "$name: card(s) $CUDA_VISIBLE_DEVICES filled up before the model loaded (another job); claiming again in a minute"
+      stop_server
+      sleep 60
+      continue
+    fi
+    break
+  done
+  if ((claimed == 0)); then
+    log "$name: no $tp free card(s) within $GPU_WAIT_MINUTES min, skipped"
+    release_cache_lock
+    continue
   fi
-
-  log "$name: starting $model on port $PORT"
-  start_server "$model" "$dir" "$quant" "$extra" "$dest/server.log" "$tp"
-  wait_ready
-  status=$?
   if ((status != 0)); then
     if ((status == 1)); then
       log "$name: the server exited while starting; the end of $dest/server.log:"
@@ -213,6 +236,7 @@ for name in $LADDER; do
     fi
     tail -n 25 "$dest/server.log" | sed 's/^/    /' | tee -a "$OUT/run.log"
     stop_server
+    release_cache_lock
     continue
   fi
   log "$name: ready"
