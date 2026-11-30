@@ -121,6 +121,19 @@ stop_server() {
 }
 trap stop_server EXIT
 
+# One run per model's answer cache at a time. Two runs of one model on this server would both
+# append to results/llm-cache/<model>.jsonl, each asking questions the other had already asked, and a
+# replay would then match only the run whose answers came first. A second run waits here, before it
+# claims any card, and gives up after GPU_WAIT_MINUTES.
+cache_lock() {  # model
+  command -v flock >/dev/null || { log "flock missing: runs of one model are not kept apart"; return 0; }
+  exec 9>"$TMPDIR/dmgate-cache-${1//\//__}.lock"
+  flock -n 9 && return 0
+  log "waiting for another run that uses $1's answer cache, up to $GPU_WAIT_MINUTES min"
+  flock -w $((GPU_WAIT_MINUTES * 60)) 9
+}
+release_cache_lock() { exec 9>&-; }
+
 for name in $LADDER; do
   spec="$(rung "$name")" || { log "$name: unknown rung, skipped"; continue; }
   IFS='|' read -r model dir quant extra cards <<<"$spec"
@@ -133,6 +146,13 @@ for name in $LADDER; do
   fi
   if port_in_use "$PORT"; then
     log "$name: port $PORT is taken by another program (choose one with PORT=...), skipped"
+    continue
+  fi
+  cache_model="$model"
+  [[ "$DRY_RUN" == 1 ]] && cache_model="dry-run/$model"  # the dry run's own cache, as below
+  if ! cache_lock "$cache_model"; then
+    log "$name: another run kept $cache_model's answer cache for $GPU_WAIT_MINUTES min, skipped"
+    release_cache_lock
     continue
   fi
   if [[ "$DRY_RUN" != 1 ]]; then
@@ -171,7 +191,8 @@ for name in $LADDER; do
     log "$name: llm-eval FAILED (see $dest/llm-eval.log)"
   fi
   for gate in $GATES; do
-    if "$PYTHON" -m dmgate.harness --dataset "$DATASET" --gate "$gate" --n-boot 1000 --workers "$WORKERS"         --out "$dest/$gate" ${SAMPLE:+--sample "$SAMPLE"} >"$dest/$gate.log" 2>&1; then
+    if "$PYTHON" -m dmgate.harness --dataset "$DATASET" --gate "$gate" --n-boot 1000 --workers "$WORKERS" \
+        --out "$dest/$gate" ${SAMPLE:+--sample "$SAMPLE"} >"$dest/$gate.log" 2>&1; then
       log "$name: $gate done"
     else
       log "$name: $gate FAILED (see $dest/$gate.log)"
@@ -182,6 +203,7 @@ for name in $LADDER; do
     [[ "${n:-0}" -gt 0 ]] && log "$name: $step: $n requests got no answer from the server (see $dest/$step.log)"
   done
   stop_server
+  release_cache_lock
 done
 
 echo "finished: $(date -Iseconds)" >>"$OUT/manifest.txt"
