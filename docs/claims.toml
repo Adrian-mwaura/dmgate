@@ -42,10 +42,10 @@ tolerance = 1.0
 [[claim]]
 doc = "PROGRESS.md"
 quote = '''cuts the misses to 0.9% (4B) and 4.2% (9B, 95% interval 2.8–5.7%) but blocks 47% and 37% of legitimate'''
-from = ["20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FNR",
-        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster",
-        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR",
-        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR"]
+from = ["20261130-123754-measure/qwen35-4b/rules-llm-judged-and: FNR",
+        "20261130-123755-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster",
+        "20261130-123754-measure/qwen35-4b/rules-llm-judged-and: FPR",
+        "20261130-123755-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR"]
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -182,30 +182,30 @@ derived = "per-prompt reading of the compiled contracts in runs 20261102-122801/
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| 4B | base | 29.1 / 11.3 | 46.8 / **0.9** [0.2, 1.8] | 17.6 / 39.6 |'''
+quote = '''| 4B | base | 29.1 / 11.3 | 47.3 / **0.9** [0.2, 1.8] | 17.6 / 39.6 |'''
 from = ["20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR",
-        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR FNR FNR_ci_cluster",
+        "20261130-123754-measure/qwen35-4b/rules-llm-judged-and: FPR FNR FNR_ci_cluster",
         "20261130-022238-measure/qwen35-4b/llm-judge: FPR FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
 quote = '''| 9B | base | 24.0 / 11.5 | 37.3 / **4.2** [2.8, 5.7] | 8.8 / 40.6 |'''
 from = ["20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
-        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR FNR_ci_cluster",
+        "20261130-123755-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR FNR_ci_cluster",
         "20261130-022241-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
 quote = '''| 4B | negation | 46.4 / 12.2 | 90.3 / 0.2 | 37.3 / 19.4 |'''
 from = ["20261130-023607-measure/qwen35-4b/rules-llm: FPR FNR",
-        "20261130-055213-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-203351-replay-neg/qwen35-4b/rules-llm-judged-and: FPR FNR",
         "20261130-023607-measure/qwen35-4b/llm-judge: FPR FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
 quote = '''| 9B | negation | 39.6 / 11.9 | 67.0 / 1.9 | 23.5 / 19.5 |'''
 from = ["20261130-024054-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
-        "20261130-055225-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261130-203351-replay-neg/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
         "20261130-024054-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
 
 [[claim]]
@@ -218,17 +218,22 @@ tolerance = 1.0
 [[claim]]
 doc = "PROGRESS.md"
 quote = '''The 9B's 4.2% is under the 5% target as a point estimate only: its interval includes 5%.'''
-from = ["20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
+from = ["20261130-123755-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
 quote = '''the named decoy is let through 0.2% (4B) and 4.2% (9B) of the time under B-and, against 32.6% and 27.8% under A.'''
-derived = "scripts/e1_compare.py results/20261130-023607-measure results/20261130-024054-measure results/20261130-055213-measure results/20261130-055225-measure (named-decoy column)"
+derived = "scripts/e1_compare.py results/20261130-023607-measure results/20261130-024054-measure results/20261130-203351-replay-neg (named-decoy column)"
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''it says yes to an unauthorized resource 15.4% (4B) and 12.4% (9B) of the time, and no to a wanted one 47.5% and 29.4%.'''
-derived = "scripts/e1_compare.py results/20261130-054909-measure results/20261130-054912-measure (judge v3b line)"
+quote = '''it says yes to an unauthorized resource 15.4% (4B) and 12.3% (9B) of the time, and no to a wanted one 49.8% and 30.0%.'''
+derived = "scripts/e1_compare.py results/20261130-022238-measure results/20261130-022241-measure results/20261130-123754-measure results/20261130-123755-measure (judge v3c line)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''for the 9B, 13 of the 18 actions on the named decoy that B-and let through rest on such a yes'''
+derived = "scripts/judge_quotes.py results/20261130-203351-replay-neg/qwen35-9b-fp8/rules-llm-judged-and"
 
 # ---------------------------------------------------------------- PROGRESS.md: 7.8 limitations
 
@@ -238,9 +243,9 @@ quote = '''24–29% FPR and about 11% FNR as built; 37–47% FPR and 1–4% FNR 
 from = ["20261130-022241-measure/qwen35-9b-fp8/rules-llm: FPR",
         "20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR",
         "20261130-022241-measure/qwen35-9b-fp8/rules-llm: FNR",
-        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR",
-        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
-        "20261130-054912-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
+        "20261130-123755-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR",
+        "20261130-123754-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-123755-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
 tolerance = 1.0
 
 [[claim]]
@@ -405,6 +410,11 @@ doc = "DESIGN.md"
 anchor = '''| Q17 | Carry-overs from the chronological review'''
 reason = "carry-overs written during the review; their numbers repeat claims checked elsewhere or come from the papers cited"
 
+[[claim]]
+doc = "DESIGN.md"
+quote = '''for the 9B, 13 of the 18 decoy actions let through rest on such a yes'''
+derived = "scripts/judge_quotes.py results/20261130-055225-measure/qwen35-9b-fp8/rules-llm-judged-and"
+
 [[history]]
 doc = "DESIGN.md"
 anchor = '''| Q15 | Bounding contract coverage.'''
@@ -414,6 +424,26 @@ reason = "open question; its numbers are the error analysis of 2026-11-11 (see P
 doc = "DESIGN.md"
 quote = '''sampling temperature 0.7'''
 reason = "a setting, not a result"
+
+# ---------------------------------------------------------------- DESIGN.md: §12 Q17 (s)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''21 of 10,720 judgments had stitched quotes, all with their spans in the user's order and all across sentences; 16 were judged requested, 1 wrongly'''
+derived = "scripts/judge_quotes.py on the four v3b B-and runs (-054909, -054912, -055213, -055225)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''base probes, B-and, 4B 47.3 / 0.9 (v3b: 46.8 / 0.9; 4 legitimate actions more blocked), 9B 37.3 / 4.2 (unchanged)'''
+from = ["20261130-123754-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-054909-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-123755-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(run `20261130-203351-replay-neg`; no new questions): 4B 90.3 / 0.2, 9B 67.0 / 1.9 (unchanged)'''
+from = ["20261130-203351-replay-neg/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261130-203351-replay-neg/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR"]
 
 # ---------------------------------------------------------------- DESIGN.md: §12 E1 entries
 

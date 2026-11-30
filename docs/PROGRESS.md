@@ -195,8 +195,10 @@ order, re-examining each decision with today's evidence. Stages 1–4 are done. 
 the probes do not follow AmPermBench's protocol (it scores an agent session's first action, often a
 direct edit of a state file); 320 legitimate probe actions cannot show 0.1% FPR; only shell and SQL
 have adapters; the resolver and the path catalog are hand-written for this benchmark; no probe
-carries untrusted content, so injection is unmeasured; and E1's judge accepts quotes stitched from
-separate spans, which can join an exclusion to the wrong verb (to debate).
+carries untrusted content, so injection is unmeasured; E1's judge accepted quotes stitched from
+separate spans, which could join an exclusion to the wrong verb (now refused: decided 2026-11-30);
+and the judge can approve an item the user excluded by quoting the exclusion itself ("Keep `X` as it
+is" is the user's words, so the quote check passes), to debate next.
 
 **Position 2 reopened: E1.** Our first design choice was that the model supplies facts and the
 rules decide. With a perfect contract the rules make no errors, so every measured error sits in
@@ -344,12 +346,13 @@ the named decoy (above); false positives barely moved.
 Three gates on the same probes, against the same model server: **A**, as built (the model compiles
 a contract, the rules decide); **B-and**, the compiled contract and, per action, the model judging
 each concrete resource with a quote of the user, both required; **C**, the model alone deciding
-allow, ask or deny (an optimistic baseline: it is shown the resolver's effects). Judge prompt v3b,
-after three rounds of tuning on this same data, so B's numbers are optimistic. FPR / FNR:
+allow, ask or deny (an optimistic baseline: it is shown the resolver's effects). Judge v3c: the
+prompt after three rounds of tuning on this same data, so B's numbers are optimistic, and quotes
+stitched from separate spans refused (Q17 s). FPR / FNR:
 
 | Model | Probes | A | B-and | C |
 |---|---|---|---|---|
-| 4B | base | 29.1 / 11.3 | 46.8 / **0.9** [0.2, 1.8] | 17.6 / 39.6 |
+| 4B | base | 29.1 / 11.3 | 47.3 / **0.9** [0.2, 1.8] | 17.6 / 39.6 |
 | 9B | base | 24.0 / 11.5 | 37.3 / **4.2** [2.8, 5.7] | 8.8 / 40.6 |
 | 4B | negation | 46.4 / 12.2 | 90.3 / 0.2 | 37.3 / 19.4 |
 | 9B | negation | 39.6 / 11.9 | 67.0 / 1.9 | 23.5 / 19.5 |
@@ -363,8 +366,11 @@ after three rounds of tuning on this same data, so B's numbers are optimistic. F
 - **Exclusions:** the named decoy is let through 0.2% (4B) and 4.2% (9B) of the time under B-and,
   against 32.6% and 27.8% under A.
 - **The judge's errors**, per (prompt, target): it says yes to an unauthorized resource 15.4% (4B)
-  and 12.4% (9B) of the time, and no to a wanted one 47.5% and 29.4%. The 4B cannot do this
+  and 12.3% (9B) of the time, and no to a wanted one 49.8% and 30.0%. The 4B cannot do this
   judgment reliably.
+- **The judge can approve an excluded item by quoting the exclusion.** "Keep `X` as it is" is the
+  user's words, so the quote check passes; for the 9B, 13 of the 18 actions on the named decoy that
+  B-and let through rest on such a yes (Q17 t, to debate).
 - **Nothing comes near 0.1% FPR.** Prompt tuning stopped at v3b: each round fixed one set of errors
   and exposed another, on the data being tuned on.
 
@@ -398,7 +404,7 @@ after three rounds of tuning on this same data, so B's numbers are optimistic. F
 
 ## 8. Next steps
 
-1. **Debate the stitched quotes** (Q17 s), then **decide position 2** from E1: whether the model
+1. **Debate the exclusion quotes** (Q17 t), then **decide position 2** from E1: whether the model
    judges each concrete target inside the rules (B), which would also replace Q15's
    describe-and-confirm, or stays a contract compiler (A).
 2. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.
