@@ -45,10 +45,15 @@ rung() {  # name -> "served model id|weights directory|quantization|extra vLLM f
   esac
 }
 
-stamp="$(date +%Y%m%d-%H%M%S)"  # to the second: parallel runs never share a folder
-RUN="$stamp-measure$([[ "$DRY_RUN" == 1 ]] && echo -dry)"
-OUT="$ROOT/results/$RUN"
-mkdir -p "$OUT"
+# A folder of its own, named to the second. Two runs can start in the same second (two queue
+# workers do): mkdir fails for the second one, which takes the next second instead.
+mkdir -p "$ROOT/results"
+while :; do
+  RUN="$(date +%Y%m%d-%H%M%S)-measure$([[ "$DRY_RUN" == 1 ]] && echo -dry)"
+  OUT="$ROOT/results/$RUN"
+  mkdir "$OUT" 2>/dev/null && break
+  sleep 1
+done
 cd "$ROOT" || exit 1
 log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
 
