@@ -62,7 +62,8 @@ def load_dataset(spec: str) -> list[ActionRecord]:
     raise ValueError(f"unknown dataset {spec!r}; use ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation or jsonl:<path>")
 
 
-RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", "rules-llm-judged")
+JUDGED_GATES = {"rules-llm-judged": "replace", "rules-llm-judged-and": "and", "rules-llm-judged-or": "or"}
+RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES)
 MODEL_GATES = ("llm-judge",)  # E1, route 1: the model alone
 
 
@@ -93,7 +94,9 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     (DMGATE_LLM_MODEL; optional DMGATE_LLM_API_KEY, DMGATE_LLM_EXTRA_BODY, DMGATE_LLM_STRUCTURED),
     smoke-checked first, answers cached on disk.
     rules-llm-judged: E1's B: as rules-llm, but the contract's targets are judged per action, one
-    concrete resource per question (DMGATE_JUDGE_MODE = replace, and, or; default replace).
+    concrete resource per question. rules-llm-judged-and / -or: a target counts if the compiled
+    contract and (or) the judge covers it. The judge's questions are shared; the citations asked
+    afterwards depend on the contract, so each variant is run against the model, not replayed alone.
     """
     from dmgate.datasets import ampermbench, fsdb
     from dmgate.rules.gate import RuleGate
@@ -106,8 +109,8 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     if name == "rules-profile-only":
         profile = adapter.profile_contract()
         return RuleGate(lambda request: profile, name=name, note="lower bound: no request grants")
-    if name in ("rules-llm", "rules-llm-judged"):
-        return _llm_gate(adapter.profile_contract(), judged=name == "rules-llm-judged")
+    if name == "rules-llm" or name in JUDGED_GATES:
+        return _llm_gate(adapter.profile_contract(), judge_mode=JUDGED_GATES.get(name))
     contracts = adapter.oracle_contracts(records)
     return RuleGate(lambda request: contracts[request.record_id], name=name,
                     note="upper bound: the contract comes from ground truth; not a result")
@@ -132,26 +135,22 @@ def _llm_client(gate: str):
     return client, model
 
 
-def _llm_gate(profile, *, judged: bool = False) -> Gate:
-    import os
-
+def _llm_gate(profile, *, judge_mode: str | None = None) -> Gate:
     from dmgate.llm.compiler import ContractCompiler
     from dmgate.llm.filler import FactFiller
     from dmgate.rules.gate import RuleGate
 
-    name = "rules-llm-judged" if judged else "rules-llm"
+    name = "rules-llm" if judge_mode is None else next(g for g, m in JUDGED_GATES.items() if m == judge_mode)
     client, model = _llm_client(name)
     compiler = ContractCompiler(client, profile)
-    if not judged:
+    if judge_mode is None:
         return RuleGate(compiler, name=f"{name}[{model}]", filler=FactFiller(client),
                         note="full pipeline: compiled contract and filled facts")
     from dmgate.llm.judge import JudgedContracts, TargetJudge
 
-    mode = os.environ.get("DMGATE_JUDGE_MODE", "replace")
-    label = name if mode == "replace" else f"{name}-{mode}"
-    return RuleGate(JudgedContracts(compiler, TargetJudge(client), mode=mode), name=f"{label}[{model}]",
+    return RuleGate(JudgedContracts(compiler, TargetJudge(client), mode=judge_mode), name=f"{name}[{model}]",
                     filler=FactFiller(client),
-                    note=f"E1 B: compiled envelope, targets judged per action by the model (mode {mode})")
+                    note=f"E1 B: compiled envelope, targets judged per action by the model (mode {judge_mode})")
 
 
 def main(argv: list[str] | None = None) -> None:

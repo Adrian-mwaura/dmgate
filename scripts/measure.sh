@@ -62,7 +62,7 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
   echo "vllm: $([[ "$DRY_RUN" == 1 ]] && echo 'stub (dry run)' || "$VLLM" --version 2>/dev/null || echo unknown)"
   echo "ladder: $LADDER"
   echo "dataset: $DATASET"
-  echo "gates: $GATES (judge mode: ${DMGATE_JUDGE_MODE:-replace})"
+  echo "gates: $GATES"
   echo "sample: ${SAMPLE:-all}"
   echo "tensor parallel: ${TP:-per rung}"
   echo "workers: $WORKERS"

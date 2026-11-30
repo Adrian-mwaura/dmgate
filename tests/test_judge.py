@@ -159,6 +159,6 @@ def test_the_e1_gates_need_an_endpoint(monkeypatch):
     for var in ("DMGATE_LLM_BASE_URL", "DMGATE_LLM_MODEL", "DMGATE_LLM_REPLAY"):
         monkeypatch.delenv(var, raising=False)
     records = fsdb.probe_records()[:3]
-    for gate in ("rules-llm-judged", "llm-judge"):
+    for gate in ("rules-llm-judged", "rules-llm-judged-and", "rules-llm-judged-or", "llm-judge"):
         with pytest.raises(ValueError, match=gate):
             make_gate(gate, records)

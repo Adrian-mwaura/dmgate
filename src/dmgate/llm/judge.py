@@ -7,7 +7,8 @@
   for it, quoting the user. A "yes" counts only if the quote is in a user turn (the compiler's
   grounding). Everything else is unchanged: facts, filler, citations, invariants, the soft table.
   `mode` combines the judgment with the compiled targets: `replace` (E1's B), `and` (both must cover
-  a target), `or` (either). The questions are the same in every mode, so the cache replays all three.
+  a target), `or` (either). The judge's questions are the same in every mode; the citations the
+  filler asks afterwards depend on the contract, so each mode is run against the model.
 - **C, the model alone** (`ActionJudge`, gate `llm-judge`): route 1. The model sees the user's words,
   the action, and what the action touches (the resolver's effects, with each target's attributes),
   and answers allow, ask or deny; no contract, no rules. It gets the resolver's expansion, which a

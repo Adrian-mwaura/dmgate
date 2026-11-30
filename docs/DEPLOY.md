@@ -226,8 +226,8 @@ model), `WORKERS=16` (questions in flight at once; vLLM answers them as one batc
 is busy instead of waiting on one request; the default), `GPU_WAIT_MINUTES=30`, `PORT=18123`,
 `DATASET=fsdb-dev-negation` (another probe set; the LLM evaluation then is skipped),
 `GATES="rules-llm rules-llm-judged llm-judge"` (E1: the gates to run, in order, against one model
-server; each writes `<rung>/<gate>/`; the default is `rules-llm`). B's other combinations replay
-on Windows from the same cache: `$env:DMGATE_JUDGE_MODE = "and"` (or `"or"`).
+server; each writes `<rung>/<gate>/`; the default is `rules-llm`; B's variants are
+`rules-llm-judged-and` and `rules-llm-judged-or`).
 Latency is measured separately with `WORKERS=1`: with several workers each decision's time
 includes its wait behind the others.
 
