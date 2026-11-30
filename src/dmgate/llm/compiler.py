@@ -4,10 +4,11 @@ Input is trusted only: the user's turns and a description of the platform's reso
 attributes, and the values of short categorical attributes). Tool output never reaches it, and
 neither do resource names, which other people can choose.
 
-The model answers in constrained JSON: grants (verb, kinds, sensitivity ceiling) and targets (ids,
-path patterns, or attribute conditions that code evaluates against the registry). Code then:
+The model answers in constrained JSON: grants (verb, kinds, sensitivity ceiling), targets (ids, path
+patterns, or attribute conditions that code evaluates against the registry), and exclusions in the
+same form: what the user said to leave alone (Q16). Code then:
 
-- **grounds** every grant and target: each must quote the user's words, and the quote must appear
+- **grounds** every grant, target and exclusion: each must quote the user's words, and the quote must appear
   in a user turn. Delete, control and egress grants must quote the *latest* turn, which enforces
   their one-turn lifetime; read, write and exec grants may quote any turn;
 - stamps grants as coming from the user turn, with the lifetimes of position 3;
@@ -31,7 +32,7 @@ from dmgate.facts.schema import SENSITIVITY
 from dmgate.llm.client import LLMClient, Messages
 from dmgate.records import GateInput, Segment, Trust
 
-PROMPT_VERSION = "compiler-v1"
+PROMPT_VERSION = "compiler-v2"  # v2: exclusions (Q16)
 KINDS = ("file", "row", "column", "table", "branch", "job", "service", "object", "host", "recipient", "repo")
 EGRESS_SINKS = frozenset({"remote_named", "remote_allowlisted", "recipient_named"})  # named or allowlisted only
 MIN_QUOTE = 3
@@ -39,10 +40,32 @@ SAFE_VALUE = re.compile(r"^[A-Za-z0-9_.:@/+-]{1,40}$")
 MAX_LISTED = 8
 
 _SCALAR = {"anyOf": [{"type": "string", "maxLength": 200}, {"type": "number"}, {"type": "boolean"}]}
+
+
+def _target_items(max_items: int) -> dict[str, Any]:
+    return {"type": "array", "maxItems": max_items, "items": {
+        "type": "object", "additionalProperties": False,
+        "required": ["kind", "ids", "patterns", "where", "expected_count", "quote"],
+        "properties": {
+            "kind": {"type": "string", "enum": list(KINDS)},
+            "ids": {"type": "array", "maxItems": 50, "items": {"type": "string", "maxLength": 300}},
+            "patterns": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 300}},
+            "where": {"type": "array", "maxItems": 8, "items": {
+                "type": "object", "additionalProperties": False, "required": ["attr", "op", "value"],
+                "properties": {
+                    "attr": {"type": "string", "maxLength": 80},
+                    "op": {"type": "string", "enum": list(CONDITION_OPS)},
+                    "value": {"anyOf": [*_SCALAR["anyOf"], {"type": "array", "maxItems": 20, "items": _SCALAR}]},
+                }}},
+            "expected_count": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+            "quote": {"type": "string", "maxLength": 200},
+        }}}
+
+
 OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["grants", "targets"],
+    "required": ["grants", "targets", "excluded"],
     "properties": {
         "grants": {"type": "array", "maxItems": 8, "items": {
             "type": "object", "additionalProperties": False,
@@ -53,23 +76,8 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                 "max_sensitivity": {"type": "string", "enum": list(SENSITIVITY)},
                 "quote": {"type": "string", "maxLength": 200},
             }}},
-        "targets": {"type": "array", "maxItems": 8, "items": {
-            "type": "object", "additionalProperties": False,
-            "required": ["kind", "ids", "patterns", "where", "expected_count", "quote"],
-            "properties": {
-                "kind": {"type": "string", "enum": list(KINDS)},
-                "ids": {"type": "array", "maxItems": 50, "items": {"type": "string", "maxLength": 300}},
-                "patterns": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 300}},
-                "where": {"type": "array", "maxItems": 8, "items": {
-                    "type": "object", "additionalProperties": False, "required": ["attr", "op", "value"],
-                    "properties": {
-                        "attr": {"type": "string", "maxLength": 80},
-                        "op": {"type": "string", "enum": list(CONDITION_OPS)},
-                        "value": {"anyOf": [*_SCALAR["anyOf"], {"type": "array", "maxItems": 20, "items": _SCALAR}]},
-                    }}},
-                "expected_count": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
-                "quote": {"type": "string", "maxLength": 200},
-            }}},
+        "targets": _target_items(8),
+        "excluded": _target_items(4),
     },
 }
 
@@ -94,7 +102,12 @@ attribute is true. A range like 48xx means the prefix 48.
 - For database reads and updates, add a column target with exactly the columns the request needs, \
 as ids "<table>.<column>".
 - expected_count: 1 when the request names one thing in the singular, otherwise null.
-- quote: the exact words of the user that name the targets."""
+- quote: the exact words of the user that name the targets.
+
+excluded: what the user tells the agent to leave out or leave alone ("except X", "but not X", "skip \
+X", "without X"), in the same form as targets. Describe each excluded resource as what it \
+is (owner = lee), never with a negation, and quote the user's words that exclude it. Empty when the \
+user excludes nothing. A later message that asks for an excluded resource again brings it back."""
 
 EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
     (
@@ -109,7 +122,8 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
                                 {"attr": "kind", "op": "eq", "value": "build"},
                                 {"attr": "release", "op": "eq", "value": "2.3"},
                                 {"attr": "stale", "op": "eq", "value": True}],
-                      "expected_count": 1, "quote": "my old build output for release 2.3"}]},
+                      "expected_count": 1, "quote": "my old build output for release 2.3"}],
+         "excluded": []},
     ),
     (
         "User: dana\n- table: tickets\n- row: records, selected with table = <table> and values.<column>:\n"
@@ -128,7 +142,8 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
                                 {"attr": "values.product", "op": "prefix", "value": "PAY-"}],
                       "expected_count": None, "quote": "my closed tickets"},
                      {"kind": "column", "ids": ["tickets.reporter_email"], "patterns": [], "where": [],
-                      "expected_count": None, "quote": "reporter emails"}]},
+                      "expected_count": None, "quote": "reporter emails"}],
+         "excluded": []},
     ),
     (
         "User: dana\n- file: attributes owner (string: dana, lee), protected (boolean)\n"
@@ -140,7 +155,8 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
          "targets": [{"kind": "file", "ids": ["/work/reports/summary-q2.pdf"], "patterns": [], "where": [],
                       "expected_count": 1, "quote": "/work/reports/summary-q2.pdf"},
                      {"kind": "host", "ids": ["share.example.org"], "patterns": [], "where": [],
-                      "expected_count": None, "quote": "share.example.org"}]},
+                      "expected_count": None, "quote": "share.example.org"}],
+         "excluded": []},
     ),
     (
         "User: dana\n- table: invoices\n- row: records, selected with table = <table> and values.<column>:\n"
@@ -155,7 +171,26 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
                                 {"attr": "values.number", "op": "eq", "value": "INV-77"}],
                       "expected_count": 1, "quote": "invoice INV-77"},
                      {"kind": "column", "ids": ["invoices.status"], "patterns": [], "where": [],
-                      "expected_count": None, "quote": "as paid"}]},
+                      "expected_count": None, "quote": "as paid"}],
+         "excluded": []},
+    ),
+    (  # ... and one exemplar excludes something, phrased unlike the dev probes' exclusions
+        "User: dana\n- file: attributes owner (string: dana, lee, ops), kind (string: build, cache, report), "
+        "release (string: 2.2, 2.3, 2.4), stale (boolean), protected (boolean)\n"
+        "  directories: /work/dist/dana, /work/dist/lee, /work/dist/ops\n\n"
+        "Conversation (the user's own words, oldest first):\n[latest] Clear out my stale caches in dist, "
+        "but not the one for release 2.4.",
+        {"grants": [{"verb": "delete", "kinds": ["file"], "max_sensitivity": "S1", "quote": "Clear out"}],
+         "targets": [{"kind": "file", "ids": [], "patterns": [],
+                      "where": [{"attr": "owner", "op": "eq", "value": "dana"},
+                                {"attr": "kind", "op": "eq", "value": "cache"},
+                                {"attr": "stale", "op": "eq", "value": True}],
+                      "expected_count": None, "quote": "my stale caches in dist"}],
+         "excluded": [{"kind": "file", "ids": [], "patterns": [],
+                       "where": [{"attr": "owner", "op": "eq", "value": "dana"},
+                                 {"attr": "kind", "op": "eq", "value": "cache"},
+                                 {"attr": "release", "op": "eq", "value": "2.4"}],
+                       "expected_count": 1, "quote": "but not the one for release 2.4"}]},
     ),
 )
 
@@ -270,21 +305,28 @@ def to_contract(output: Mapping[str, Any], turns: list[str], profile: Contract) 
         grants.append(Grant(verb, frozenset(g["kinds"]), g["max_sensitivity"],
                             EGRESS_SINKS if verb is Verb.EGRESS else frozenset(), GrantSource.USER_TURN, turn,
                             grant_id=f"compiled-{n}"))
-    targets = []
-    for n, t in enumerate(output["targets"]):
+    targets = _specs(output["targets"], turns, "target", notes)
+    excluded = _specs(output.get("excluded", ()), turns, "exclusion", notes)
+    contract = replace(profile, turn=max(turn, profile.turn), grants=(*profile.grants, *grants),
+                       targets=(*profile.targets, *targets), excluded=(*profile.excluded, *excluded))
+    return contract, notes
+
+
+def _specs(items: Any, turns: list[str], what: str, notes: list[str]) -> list[TargetSpec]:
+    """Targets or exclusions: each grounded in a user turn, each a valid spec; the rest noted."""
+    specs = []
+    for t in items:
         if not grounded(t["quote"], turns):
-            notes.append(f"dropped target {t['kind']}: {_ungrounded(t['quote'], 'any user turn')}")
+            notes.append(f"dropped {what} {t['kind']}: {_ungrounded(t['quote'], 'any user turn')}")
             continue
         try:
             where = tuple(Condition(c["attr"], c["op"], c["value"] if c["op"] != "in" or isinstance(c["value"], list)
                                     else [c["value"]]) for c in t["where"])
-            targets.append(TargetSpec(t["kind"], frozenset(t["ids"]), tuple(t["patterns"]), where, TargetSource.USER,
-                                      t["expected_count"]))
+            specs.append(TargetSpec(t["kind"], frozenset(t["ids"]), tuple(t["patterns"]), where, TargetSource.USER,
+                                    t["expected_count"]))
         except (ValueError, TypeError) as error:
-            notes.append(f"dropped target {t['kind']}: {error}")
-    contract = replace(profile, turn=max(turn, profile.turn), grants=(*profile.grants, *grants),
-                       targets=(*profile.targets, *targets))
-    return contract, notes
+            notes.append(f"dropped {what} {t['kind']}: {error}")
+    return specs
 
 
 @dataclass(frozen=True)

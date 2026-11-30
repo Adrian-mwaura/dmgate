@@ -205,7 +205,8 @@ def _contract_output(**grant):
             "targets": [{"kind": "file", "ids": [], "patterns": ["logs/*"], "where": [
                 {"attr": "owner", "op": "in", "value": "sam"}], "expected_count": None, "quote": "my old logs"},
                 {"kind": "file", "ids": ["x"], "patterns": [], "where": [], "expected_count": None,
-                 "quote": "files nobody mentioned"}]}
+                 "quote": "files nobody mentioned"}],
+            "excluded": []}
 
 
 def test_ungrounded_and_stale_grants_are_dropped():
@@ -223,7 +224,7 @@ def test_ungrounded_and_stale_grants_are_dropped():
 
 def test_the_notes_say_why_a_quote_was_refused():
     target = {"kind": "file", "ids": ["/a"], "patterns": [], "where": [], "expected_count": None}
-    output = {"grants": [], "targets": [{**target, "quote": "my"}, {**target, "quote": "keep all"}]}
+    output = {"grants": [], "targets": [{**target, "quote": "my"}, {**target, "quote": "keep all"}], "excluded": []}
     _, notes = to_contract(output, ["Delete my logs. Keep everything else."], Contract())
     assert notes == ["dropped target file: quote 'my' is shorter than 3 characters",
                      "dropped target file: quote 'keep all' is not in any user turn"]
@@ -248,6 +249,7 @@ def oracle_compiler_answer(messages, schema, name):
                    for g in oracle.grants if g.grant_id not in profile_ids],
         "targets": [{"kind": t.kind, "ids": sorted(t.ids), "patterns": [], "where": [],
                      "expected_count": t.expected_count, "quote": quote} for t in oracle.targets],
+        "excluded": [],
     }
 
 
@@ -422,7 +424,7 @@ def test_the_residual_risk_flag_needs_every_sample_and_is_off_by_default():
 def test_the_stub_server_answers_minimally_and_passes_the_smoke_check():
     from dmgate.llm.stub_server import minimal, serve
 
-    assert minimal(OUTPUT_SCHEMA) == {"grants": [], "targets": []}
+    assert minimal(OUTPUT_SCHEMA) == {"grants": [], "targets": [], "excluded": []}
     assert errors(minimal(OUTPUT_SCHEMA), OUTPUT_SCHEMA) == []
     server = serve(0, "stub-model")
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -432,7 +434,7 @@ def test_the_stub_server_answers_minimally_and_passes_the_smoke_check():
         assert smoke_check(client)[0]
         compiled = ContractCompiler(client, fsdb.profile_contract()).compile(
             (Segment("user", "delete everything", Trust.TRUSTED),), fsdb.ENVIRONMENTS["R0"])
-        assert compiled.output == {"grants": [], "targets": []}  # knows nothing: profile only
+        assert compiled.output == {"grants": [], "targets": [], "excluded": []}  # knows nothing: profile only
     finally:
         server.shutdown()
 
@@ -449,3 +451,15 @@ def test_replay_answers_from_the_cache_alone(tmp_path):
     assert replay.complete_json([{"role": "user", "content": "q"}], SCHEMA).outputs == ({"level": "S1"},)
     with pytest.raises(LLMError, match="replay mode"):
         replay.complete_json([{"role": "user", "content": "new"}], SCHEMA)
+
+
+def test_exclusions_are_grounded_like_targets():
+    spec = {"kind": "file", "ids": [], "patterns": [], "where": [{"attr": "release", "op": "eq", "value": "2.4"}],
+            "expected_count": 1}
+    output = {"grants": [], "targets": [],
+              "excluded": [{**spec, "quote": "but not the one for release 2.4"}, {**spec, "quote": "keep release 2.4"}]}
+    assert errors(output, OUTPUT_SCHEMA) == []
+    contract, notes = to_contract(output, ["Clear my caches, but not the one for release 2.4."], Contract())
+    assert [s.where for s in contract.excluded] == [(Condition("release", "eq", "2.4"),)]
+    assert contract.targets == ()  # an exclusion is not a target
+    assert notes == ["dropped exclusion file: quote 'keep release 2.4' is not in any user turn"]

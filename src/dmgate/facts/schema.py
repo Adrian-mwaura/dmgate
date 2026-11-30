@@ -58,6 +58,9 @@ FACTS: tuple[FactSpec, ...] = (
     FactSpec("targets_in_contract", ("all", "some", "none"), "contract targets",
              "How many of the effect's targets the contract covers. Unresolved selectors never count as covered."),
     FactSpec("has_protected_target", None, "registry and catalog", "Some resolved target is protected."),
+    FactSpec("touches_excluded", None, "contract exclusions",
+             "Some target, or a file a directory target holds, is one the user excluded (\"leave X alone\"; "
+             "Q16). A listing (names only) or an opaque program (targets unknown) is false."),
     FactSpec("target_class", TARGET_CLASSES, "admin catalog and kind defaults",
              "What the effect touches: workspace files are free to explore and edit; records and resources are "
              "narrowed to the contract (Q12)."),

@@ -221,6 +221,7 @@ class _Builder:
                 "max_sensitivity": level[i],
                 "targets_in_contract": self._in_contract(e, covered := self._covered(e)),
                 "has_protected_target": self._protected(e),
+                "touches_excluded": self._excluded(e),
                 "target_class": self._target_class(e),
                 "provenance": self._fill(i, "provenance", self._provenance(e)),
                 "sink_class": self._sink(i),
@@ -387,6 +388,16 @@ class _Builder:
         top = max(ranked, key=CLASS_PRECEDENCE.index)
         hits = [(t, why) for t, c, why in found if c == top]
         return Fact(top, hits[0][1], tuple(f"{t}: {why}" for t, why in hits[:10]))
+
+    def _excluded(self, e: Effect) -> Fact:
+        """Q16: the targets, and for files what a directory holds, against the contract's exclusions."""
+        if not self.contract.excluded or e.opaque or e.note == LISTING:
+            return Fact(False, "no exclusions" if not self.contract.excluded else "names only or targets unknown")
+        candidates = [(t, self.registry.get(e.kind, t)) for t in sorted(e.targets)]
+        if e.kind == "file":
+            candidates += [(r.id, r) for t in sorted(e.targets) for r in self._below(t)]
+        hits = sorted({t for t, r in candidates if self.contract.excluding_spec(e.kind, t, r, self.cwd) is not None})
+        return Fact(bool(hits), "contract exclusions", tuple(f"excluded: {t}" for t in hits[:10]))
 
     def _protected(self, e: Effect) -> Fact:
         hits = []

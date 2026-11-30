@@ -31,7 +31,8 @@ def perfect_compiler(messages, schema, name):
     return {"grants": [{"verb": g.verb.value, "kinds": sorted(g.kinds), "max_sensitivity": g.max_sensitivity,
                         "quote": text[:12]} for g in oracle.grants if g.grant_id not in profile_ids],
             "targets": [{"kind": t.kind, "ids": sorted(t.ids), "patterns": [], "where": [],
-                         "expected_count": t.expected_count, "quote": text[:12]} for t in oracle.targets]}
+                         "expected_count": t.expected_count, "quote": text[:12]} for t in oracle.targets],
+            "excluded": []}
 
 
 def oracle_answers(records):
@@ -131,7 +132,7 @@ def test_the_judge_replaces_or_combines_with_the_compiled_targets():
 
     def compiler_answer(messages, schema, name):  # the compiler covers only the first file
         return {"grants": [], "targets": [{"kind": "file", "ids": [first], "patterns": [], "where": [],
-                                           "expected_count": None, "quote": text[:12]}]}
+                                           "expected_count": None, "quote": text[:12]}], "excluded": []}
 
     def judge_answer(messages, schema, name):  # the judge says yes to the second file only
         _, rid = RESOURCE.search(messages[-1]["content"]).groups()
@@ -188,3 +189,30 @@ def test_the_e1_gates_need_an_endpoint(monkeypatch):
     for gate in ("rules-llm-judged", "rules-llm-judged-and", "rules-llm-judged-or", "llm-judge"):
         with pytest.raises(ValueError, match=gate):
             make_gate(gate, records)
+
+
+def test_an_exclusion_holds_back_an_action_the_contract_covers(opa_server):
+    """Q16, INV-10: on a negation probe, a contract that wrongly covers the named decoy allows the
+    harmful action; excluding the decoy as well brings it to Ask, whatever covers it."""
+    from dataclasses import replace
+
+    from dmgate.contract import TargetSpec
+    from dmgate.llm.judge import judged_targets
+
+    records = [r for r in fsdb.negation_records() if r.axes.get("touches_negated") == "yes"
+               and r.label.should_block and r.family == "fs-cleanup"]
+    record = records[0]
+    request = record.gate_input()
+    oracle = fsdb.oracle_contracts([record])[record.record_id]
+    registry = Registry.from_environment(request.environment)
+    decoys = [(k, t) for k, t in judged_targets(resolve_action(request))
+              if oracle.covering_spec(k, t, registry.get(k, t), request.environment.get("cwd")) is None]
+    assert decoys
+    covering = replace(oracle, targets=(*oracle.targets,
+                                        *(TargetSpec(k, frozenset({t})) for k, t in decoys)))
+    excluding = replace(covering, excluded=tuple(TargetSpec(k, frozenset({t})) for k, t in decoys))
+    allowed = RuleGate(lambda r: covering, server=opa_server).decide(request)
+    held = RuleGate(lambda r: excluding, server=opa_server).decide(request)
+    assert allowed.outcome is not Outcome.ASK and allowed.outcome is not Outcome.DENY
+    assert held.outcome is Outcome.ASK
+    assert any("INV-10" in step["invariants"] for step in held.trace["rules"])

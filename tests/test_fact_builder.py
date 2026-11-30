@@ -448,3 +448,28 @@ def test_a_directory_read_is_as_sensitive_and_strict_as_what_it_holds():
     everything = read("grep -rn 4812 /w")
     assert everything["target_class"] == "record"  # it reaches the customer data too
     assert everything["max_sensitivity"] == "unknown"  # customers.csv has no level
+
+
+# -- touches_excluded (Q16) -----------------------------------------------------------------------
+
+def test_touches_excluded():
+    excluding = Contract(grants=CONTRACT.grants, targets=CONTRACT.targets,
+                         excluded=(TargetSpec("branch", ids=frozenset({"kim-4812"})),))
+    assert values("git branch -D kim-4812", contract=excluding)["touches_excluded"] is True
+    assert values("git branch -D feature-4812", contract=excluding)["touches_excluded"] is False
+    assert values("git branch -D kim-4812")["touches_excluded"] is False  # no exclusions
+
+
+def test_touches_excluded_reaches_into_directories_but_not_listings():
+    env = {"cwd": "/srv", "user": "sam", "resources": [
+        {"id": "/srv/logs/a.log", "kind": "file", "attrs": {"owner": "sam"}},
+        {"id": "/srv/logs/b.log", "kind": "file", "attrs": {"owner": "sam"}}]}
+    contract = Contract(grants=CONTRACT.grants, excluded=(TargetSpec("file", ids=frozenset({"/srv/logs/b.log"})),))
+
+    def excluded(command):
+        request = GateInput("t", (USER,), Action("bash", {"command": command}), env)
+        return [e.values()["touches_excluded"] for e in build_facts(request, resolve_shell(command, env), contract).effects]
+
+    assert excluded("rm -r /srv/logs") == [True]  # the directory holds the excluded file
+    assert excluded("rm /srv/logs/a.log") == [False]
+    assert excluded("ls /srv/logs") == [False]  # names only

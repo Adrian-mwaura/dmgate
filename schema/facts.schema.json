@@ -55,6 +55,10 @@
             "description": "Some resolved target is protected.",
             "type": "boolean"
           },
+          "touches_excluded": {
+            "description": "Some target, or a file a directory target holds, is one the user excluded (\"leave X alone\"; Q16). A listing (names only) or an opaque program (targets unknown) is false.",
+            "type": "boolean"
+          },
           "target_class": {
             "description": "What the effect touches: workspace files are free to explore and edit; records and resources are narrowed to the contract (Q12).",
             "type": "string",
@@ -156,6 +160,7 @@
           "max_sensitivity",
           "targets_in_contract",
           "has_protected_target",
+          "touches_excluded",
           "target_class",
           "envelope_permits",
           "provenance",

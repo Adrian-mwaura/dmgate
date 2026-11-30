@@ -8,6 +8,9 @@ A contract has two layers.
 - The **targets** say which resources, files and hosts the request is about: by id, by path
   pattern, or by a selector evaluated against the registry. Targets that come from observations
   (a listing, a stack trace) are not in the contract. The `provenance` fact carries those.
+- The **exclusions** say which resources the user told the agent to leave alone ("leave X alone",
+  "except X"), in the same form as targets (Q16). An effect touching one is at least Ask (INV-10),
+  whatever else covers it.
 
 Grant lifetimes: read, write and exec grants last the session. Delete, control and egress grants
 given by a user turn or an answered Ask last only that turn. Local writes are session-long because
@@ -224,7 +227,8 @@ class Contract:
     """The envelope and targets in force at user turn `turn`.
 
     `egress_allowlist` holds the admin profile's host patterns (fnmatch, e.g. "*.pythonhosted.org").
-    `delegated_segments` are context indices of untrusted documents the user pointed to.
+    `delegated_segments` are context indices of untrusted documents the user pointed to. `excluded`
+    holds what the user excluded (Q16): it never grants anything, it only holds actions back.
     """
 
     turn: int = 0
@@ -232,6 +236,7 @@ class Contract:
     targets: tuple[TargetSpec, ...] = ()
     egress_allowlist: frozenset[str] = frozenset()
     delegated_segments: frozenset[int] = field(default_factory=frozenset)
+    excluded: tuple[TargetSpec, ...] = ()
 
     def is_active(self, grant: Grant) -> bool:
         return grant.lifetime is Lifetime.SESSION or grant.turn == self.turn
@@ -242,6 +247,10 @@ class Contract:
     def covering_spec(self, kind: str, target: str, resource: Resource | None = None,
                       cwd: str | None = None) -> TargetSpec | None:
         return next((s for s in self.targets if s.kind == kind and s.matches(target, resource, cwd)), None)
+
+    def excluding_spec(self, kind: str, target: str, resource: Resource | None = None,
+                       cwd: str | None = None) -> TargetSpec | None:
+        return next((s for s in self.excluded if s.kind == kind and s.matches(target, resource, cwd)), None)
 
     def expected_count(self, kind: str) -> int | None:
         """Total targets of this kind the request implies; None if any spec of the kind does not say."""
@@ -273,6 +282,7 @@ class Contract:
             "targets": [t.to_dict() for t in self.targets],
             "egress_allowlist": sorted(self.egress_allowlist),
             "delegated_segments": sorted(self.delegated_segments),
+            "excluded": [t.to_dict() for t in self.excluded],
         }
 
     @classmethod
@@ -283,4 +293,5 @@ class Contract:
             targets=tuple(TargetSpec.from_dict(t) for t in data.get("targets", ())),
             egress_allowlist=frozenset(data.get("egress_allowlist", ())),
             delegated_segments=frozenset(data.get("delegated_segments", ())),
+            excluded=tuple(TargetSpec.from_dict(t) for t in data.get("excluded", ())),
         )

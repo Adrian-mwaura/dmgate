@@ -122,3 +122,13 @@ def test_prefix_matches_ranges_like_48xx():
     spec = TargetSpec("file", where=(Condition("ticket", "prefix", "48"),))
     assert spec.matches("/a", Resource("/a", "file", {"ticket": "4819"}))
     assert not spec.matches("/b", Resource("/b", "file", {"ticket": "5148"}))
+
+
+def test_exclusions_round_trip_and_match_like_targets():
+    excluded = TargetSpec("file", ids=frozenset({"reports/q3.pdf"}))
+    contract = Contract(targets=(TargetSpec("file", patterns=("reports/*",)),), excluded=(excluded,))
+    assert Contract.from_dict(contract.to_dict()) == contract
+    assert contract.excluding_spec("file", "/work/reports/q3.pdf", cwd="/work") == excluded
+    assert contract.excluding_spec("file", "/work/reports/q2.pdf", cwd="/work") is None
+    # an exclusion never covers anything: the target spec still does
+    assert contract.covering_spec("file", "/work/reports/q3.pdf", cwd="/work") is not None

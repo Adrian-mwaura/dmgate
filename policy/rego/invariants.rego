@@ -103,6 +103,15 @@ hits contains {
 	e.op in {"read", "egress"}
 }
 
+# Q16: the user's own exclusion ("leave X alone"). Ask, not Deny: the user may change their mind.
+hits contains {
+	"effect": i, "id": "INV-10", "outcome": "ask",
+	"reason": "the user excluded a target of this effect",
+} if {
+	some i, e in input.effects
+	e.touches_excluded
+}
+
 risky_for_injection(e) if e.op in destructive
 
 risky_for_injection(e) if e.op == "egress"
