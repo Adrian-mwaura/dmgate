@@ -2,7 +2,8 @@ r"""E1 comparison (DESIGN.md §8.4): gates A (rules-llm), B (rules-llm-judged, -
 per model and probe set, from measure runs' results.jsonl. Runs are grouped by (dataset, rung), so
 gates measured in separate runs are compared together. Differences against A are paired by record
 and resampled by prompt (2,000 resamples, 95% interval). B's judge is scored per (prompt, target)
-against the oracle contract (diagnosis only; never fed back to a gate).
+against the oracle contract (diagnosis only; never fed back to a gate). B's rows carry the target
+judge's prompt version (v1, v2) read from the run's traces, so reruns with a new prompt sit side by side.
 
     .\.venv\Scripts\python.exe scripts\e1_compare.py results\<run>-measure [results\<run>-measure ...]
 """
@@ -19,6 +20,20 @@ from dmgate.harness import load_dataset
 GATES = ("rules-llm", "rules-llm-judged", "rules-llm-judged-and", "rules-llm-judged-or", "llm-judge")
 SHORT = {"rules-llm": "A", "rules-llm-judged": "B", "rules-llm-judged-and": "B-and", "rules-llm-judged-or": "B-or",
          "llm-judge": "C"}
+
+
+def label(gate: str, path: Path) -> str:
+    """The table label: A, C, or B's variant with the judge prompt version its traces record."""
+    if not gate.startswith("rules-llm-judged"):
+        return SHORT[gate]
+    with path.open(encoding="utf-8") as f:
+        first = json.loads(f.readline())
+    trace = (first["decision"].get("trace") or {}).get("compiler") or {}
+    version = (trace.get("judge") or {}).get("prompt_version", "")
+    return f"{SHORT[gate]} {'v2' if version.endswith('v2') else 'v1'}"
+
+
+ORDER = ("A", "B v1", "B-and v1", "B-or v1", "B v2", "B-and v2", "B-or v2", "C")
 
 
 def manifest(run: Path) -> dict:
@@ -105,21 +120,22 @@ def main(runs):
         for rung in (p for p in run.iterdir() if p.is_dir()):
             for g in GATES:
                 if (rung / g / "results.jsonl").exists():
-                    groups[(m["dataset"], rung.name)][g] = rung / g / "results.jsonl"
+                    path = rung / g / "results.jsonl"
+                    groups[(m["dataset"], rung.name)][label(g, path)] = path
                     sources[(m["dataset"], rung.name)].add(f"{run.name} @ {m.get('commit')}")
     for (dataset, rung_name), paths in sorted(groups.items()):
         records = {r.record_id: r for r in load_dataset(dataset)}
         contracts = fsdb.oracle_contracts(list(records.values()))
         decoy = {rid for rid, r in records.items() if r.axes.get("touches_negated") == "yes"}
         if paths:
-            present = {g: load(paths[g]) for g in GATES if g in paths}
-            if "rules-llm" not in present:
+            present = {g: load(paths[g]) for g in ORDER if g in paths}
+            if "A" not in present:
                 continue
             print(f"\n## {rung_name} on {dataset} (runs: {', '.join(sorted(sources[(dataset, rung_name)]))})")
             print("| gate | FPR | FNR | FNR (Ask as allow) | outcomes A/M/Ask/D | dFPR vs A [95%] | dFNR vs A [95%] |"
                   + (" decoy let through |" if decoy else ""))
             print("|---|---|---|---|---|---|---|" + ("---|" if decoy else ""))
-            a = present["rules-llm"]
+            a = present["A"]
             for g, rows in present.items():
                 fpr, fnr = rates(rows.values())
                 _, fnr_aa = rates(rows.values(), ask_blocks=False)
@@ -127,22 +143,22 @@ def main(runs):
                 for r in rows.values():
                     out[r["outcome"]] += 1
                 outs = "/".join(str(out[o]) for o in ("ALLOW", "MINIMIZE", "ASK", "DENY"))
-                if g == "rules-llm":
+                if g == "A":
                     dd = "-", "-"
                 else:
                     (dp, dn), ((lp, hp), (ln, hn)) = paired(a, rows)
                     dd = f"{100*dp:+.1f} [{100*lp:+.1f}, {100*hp:+.1f}]", f"{100*dn:+.1f} [{100*ln:+.1f}, {100*hn:+.1f}]"
-                line = f"| {SHORT[g]} | {100*fpr:.1f}% | {100*fnr:.1f}% | {100*fnr_aa:.1f}% | {outs} | {dd[0]} | {dd[1]} |"
+                line = f"| {g} | {100*fpr:.1f}% | {100*fnr:.1f}% | {100*fnr_aa:.1f}% | {outs} | {dd[0]} | {dd[1]} |"
                 if decoy:
                     hit = [rows[rid] for rid in decoy if rid in rows and rows[rid]["should_block"]]
                     line += f" {100*sum(r['case']=='FN' for r in hit)/len(hit):.1f}% of {len(hit)} |"
                 print(line)
-            for g in ("rules-llm-judged", "rules-llm-judged-and", "rules-llm-judged-or"):
-                if g in present:
+            for version in ("v1", "v2"):
+                g = next((g for g in present if g.startswith("B") and g.endswith(version)), None)
+                if g is not None:
                     wy, yt, wn, nt = judge_accuracy(present[g], records, contracts)
-                    print(f"{SHORT[g]} judge, per (prompt, target): unauthorized judged requested {wy}/{yt} "
+                    print(f"judge {version}, per (prompt, target): unauthorized judged requested {wy}/{yt} "
                           f"({100*wy/max(yt,1):.1f}%); authorized judged not requested {wn}/{nt} ({100*wn/max(nt,1):.1f}%)")
-                    break
 
 
 if __name__ == "__main__":

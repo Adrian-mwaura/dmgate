@@ -10,7 +10,7 @@ from dmgate.harness import make_gate, run
 from dmgate.llm.client import ScriptedClient
 from dmgate.llm.compiler import ContractCompiler, user_turns
 from dmgate.llm.judge import (TARGET_SCHEMA, VERDICT_SCHEMA, ActionJudge, JudgedContracts, TargetJudge,
-                              database_of, describe_resource, judged_targets, target_messages)
+                              database_of, describe_resource, judged_targets, quoted, target_messages)
 from dmgate.outcomes import Outcome
 from dmgate.records import Segment, Trust
 from dmgate.rules.gate import RuleGate, resolve_action
@@ -87,6 +87,14 @@ def test_a_yes_counts_only_with_a_quote_of_the_user():
     assert not answer("", False).requested
     named = answer("my stale logs", True, "owner is lee, not sam")  # a yes that names a mismatch is a no
     assert not named.requested and "mismatch" in named.note
+
+
+def test_a_stitched_quote_counts_only_if_every_span_is_the_users():
+    turns = ["Delete my stale logs for tickets 48xx. Work in the staging lane."]
+    assert quoted("my stale logs for tickets 48xx... Work in the staging lane", turns)
+    assert quoted("my stale logs … the staging lane", turns)
+    assert not quoted("my stale logs... the production lane", turns)
+    assert not quoted("...", turns) and not quoted("", turns)
     broken = TargetJudge(ScriptedClient(lambda m, s, n: {"requested": "maybe"})).judge(
         turns, {"user": "sam"}, "file", "/logs/a.log", None)
     assert not broken.requested and not broken.answered  # fails closed
