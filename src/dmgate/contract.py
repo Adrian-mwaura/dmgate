@@ -115,8 +115,10 @@ CONDITION_OPS = ("eq", "in", "contains", "prefix", "lt", "le", "gt", "ge")
 class Condition:
     """One test on a resource: `attr` eq / in / contains / prefix / lt / le / gt / ge `value`.
 
-    The attr "id" is the resource id; a dotted attr reads nested values ("values.owner" is the owner
-    column of a database row). Comparing values of different types is simply false.
+    The attr "id" is the resource id, and so is "path" when the resource has no attribute of that name
+    (a file's id is its path; compilers write `path = <file>` as often as an id). A dotted attr reads
+    nested values ("values.owner" is the owner column of a database row). Comparing values of
+    different types is simply false.
     """
 
     attr: str
@@ -130,7 +132,7 @@ class Condition:
             object.__setattr__(self, "value", tuple(self.value))
 
     def holds(self, rid: str, attrs: Mapping[str, Any]) -> bool:
-        actual = rid if self.attr == "id" else _lookup(attrs, self.attr)
+        actual = rid if self.attr == "id" or (self.attr == "path" and "path" not in attrs) else _lookup(attrs, self.attr)
         if actual is _MISSING:
             return False
         if self.op == "eq":

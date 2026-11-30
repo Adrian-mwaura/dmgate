@@ -203,19 +203,14 @@ def target_messages(turns: list[str], environment: Mapping[str, Any], kind: str,
     return out
 
 
-_MARKS = {ord(c): None for c in "`\"\u201c\u201d\u2018\u2019"}
-
-
 def quoted(quote: str, turns: list[str]) -> bool:
-    """The compiler's grounding: one continuous span of a user turn. Backticks and quotation marks
-    are ignored on both sides, since models drop them when quoting (`48xx` quoted as 48xx); the words
-    themselves must match. A quote stitched from spans with "..." is refused (Q17 s): its spans could
-    join words the user never said together, such as a verb from one sentence and a name the user
-    excluded in the next."""
+    """The compiler's grounding (which ignores backticks and quotation marks): one continuous span of
+    a user turn. A quote stitched from spans with "..." is refused (Q17 s): its spans could join words
+    the user never said together, such as a verb from one sentence and a name the user excluded in
+    the next."""
     if "..." in quote.replace("\u2026", "..."):
         return False
-    plain = [t.translate(_MARKS) for t in turns]
-    return grounded(quote.strip().translate(_MARKS), plain)
+    return grounded(quote.strip(), turns)
 
 
 @dataclass(frozen=True)

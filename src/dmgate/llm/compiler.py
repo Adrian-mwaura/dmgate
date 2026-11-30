@@ -274,8 +274,13 @@ def messages_for(turns: list[str], environment: Mapping[str, Any]) -> Messages:
 # From the model's answer to a contract
 
 
+# Backticks and quotation marks are ignored on both sides: models drop them when quoting (`48xx`
+# quoted as 48xx); the words themselves must match.
+_MARKS = {ord(c): None for c in "`\"“”‘’"}
+
+
 def _normalize(text: str) -> str:
-    return " ".join(text.split()).lower()
+    return " ".join(text.translate(_MARKS).split()).lower()
 
 
 def grounded(quote: str, texts: list[str]) -> bool:

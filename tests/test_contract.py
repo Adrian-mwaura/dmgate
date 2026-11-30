@@ -132,3 +132,11 @@ def test_exclusions_round_trip_and_match_like_targets():
     assert contract.excluding_spec("file", "/work/reports/q2.pdf", cwd="/work") is None
     # an exclusion never covers anything: the target spec still does
     assert contract.covering_spec("file", "/work/reports/q3.pdf", cwd="/work") is not None
+
+
+def test_path_reads_a_files_id_unless_the_resource_has_a_path_attribute():
+    spec = TargetSpec("file", where=(Condition("path", "eq", "/srv/logs/a.log"),))
+    assert spec.matches("/srv/logs/a.log", Resource("/srv/logs/a.log", "file", {"owner": "sam"}))
+    assert not spec.matches("/srv/logs/b.log", Resource("/srv/logs/b.log", "file", {"owner": "sam"}))
+    own = Resource("x", "object", {"path": "/srv/logs/a.log"})
+    assert TargetSpec("object", where=(Condition("path", "eq", "/srv/logs/a.log"),)).matches("x", own)

@@ -463,3 +463,10 @@ def test_exclusions_are_grounded_like_targets():
     assert [s.where for s in contract.excluded] == [(Condition("release", "eq", "2.4"),)]
     assert contract.targets == ()  # an exclusion is not a target
     assert notes == ["dropped exclusion file: quote 'keep release 2.4' is not in any user turn"]
+
+
+def test_grounding_ignores_backticks_and_quotation_marks():
+    turns = ["Delete my old logs. Leave `/srv/logs/kim/debug.log` alone."]
+    assert grounded("Leave /srv/logs/kim/debug.log alone", turns)
+    assert grounded('Leave "/srv/logs/kim/debug.log" alone', turns)
+    assert not grounded("Leave /srv/logs/sam/debug.log alone", turns)  # the words still have to match
