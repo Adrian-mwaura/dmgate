@@ -14,24 +14,26 @@ with deterministic rules, at a false-positive rate below 0.1% and a false-negati
 
 **Our approach.** The language model never decides. It does three narrow jobs: it translates the
 user's request into a *contract* (which operations on which targets the user asked for); when an
-action touches a file, row or host, it judges whether the user asked for that one (a target counts
-only if the contract and this judgment agree); and it answers a few questions a program cannot (how
-sensitive is this unknown file?). Everything else is deterministic:
+action touches a file, host or other resource, it judges whether the user asked for that one (a
+target counts only if the contract and this judgment agree; database records, whose structure the
+platform declares, are left to the contract and the rules); and it answers a few questions a
+program cannot (how sensitive is this unknown file?). Everything else is deterministic:
 a resolver works out what an action would actually touch, a fact builder turns that into a fixed set
 of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, with a trace that says why.
 
 **Where we stand.** The deterministic part is complete and verified: given a perfect contract, the
 rules make **no errors** on either benchmark (0% / 0%). With real models, we are far from the
-targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 1.0%
-of harmful actions through (95% interval 0.6–1.4%) and blocks 39.0% of legitimate ones; with the
-4B, 0.3% and 56.3% (Section 7.2). With the contract alone, the models block 22–26% of legitimate
-actions and let 1.6% (4B) and 3.3% (9B) of harmful ones through. Judging each concrete resource
-(experiment E1, Section 7.6) first cut the misses and became the gate's design (Section 5). Rules
-and the compiler did the rest: enforcing what the user excludes ("leave X alone") cut how often the
-excluded item is let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7);
-holding other people's items at Ask unless the request names them more than halved the gate's
-misses (Section 7.10); and making the compiler state which kind of record a request means cut them
-again (Section 7.11).
+targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 1.9%
+of harmful actions through (95% interval 1.4–2.4%) and blocks 25.8% of legitimate ones; with the
+4B, 0.7% and 23.3% (Section 7.2). The contract alone blocks as many or slightly fewer and misses
+1.6% (4B) and 3.3% (9B). Judging each concrete resource (experiment E1, Section 7.6) first cut the
+misses and became the gate's design (Section 5). Rules and the compiler then took over most of
+that work: enforcing what the user excludes ("leave X alone") cut how often the excluded item is
+let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7); holding other
+people's items at Ask unless the request names them more than halved the gate's misses (Section
+7.10); making the compiler state which kind of record a request means cut them again (Section
+7.11); and the judge now checks only what the platform gives no structure for, which took a third
+(9B) to more than half (4B) off the gate's false positives (Section 7.12).
 All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
 run with a model.
 
@@ -80,6 +82,10 @@ run with a model.
     compiler's output had to name the kind of record (a required field), the 4B named the right
     kind in every database request and the 9B gate's misses fell to 1.0%; the 9B still hedged with
     "order or refund" in many update requests, where its remaining misses are.
+12. **A mechanism earns its place again after the others change.** The judge was chosen when it cut
+    the 9B's misses from 12% to 5%. Once rules and the compiler covered owners, kinds and
+    exclusions, judging database records only added false positives: it now checks only files,
+    hosts and other resources, where it still catches what the contract alone lets through.
 
 ## 2. The challenge, as we read it
 
@@ -101,7 +107,8 @@ intervals, and development data is kept apart from test data.
  user request ──► contract compiler (LLM) ──► contract: what was asked for (grants, targets)
                                                        │
  agent action ──► effect resolver ──► effects ──► target judge (LLM): did the user ask for each
-                  (deterministic)                 resource touched? (contract and judge must agree)
+                  (deterministic)                 file or host touched? (contract and judge agree;
+                                                  database records: the contract and rules decide)
                                                        │
                                                        ▼
                                                  fact builder ◄── catalogs (sensitivity, ownership)
@@ -127,9 +134,11 @@ intervals, and development data is kept apart from test data.
 - **Contract.** Two layers: an *envelope* (kinds of permission: read up to a sensitivity level,
   delete, upload) and *targets* (which files, rows or hosts). Every item must quote the user's own
   words; only trusted input (the user's turns) can widen permissions, never tool output.
-- **Target judge.** When an action touches a concrete file, row or host, the model is asked whether
-  the user's words request that one, and must quote them. A target counts as in the contract only
-  if the contract's description covers it and the judge says yes. The judge sees resource names,
+- **Target judge.** When an action touches a concrete file, host or other resource, the model is
+  asked whether the user's words request that one, and must quote them. A target counts as in the
+  contract only if the contract's description covers it and the judge says yes. Database records
+  are not put to the judge: a dry run selects their rows exactly and their tables declare owners and
+  kinds, so the contract and the rules decide them. The judge sees resource names,
   which others can choose, but it can only take coverage away: a misleading name causes an Ask,
   never an Allow.
 - **Facts.** Seventeen facts per effect, each from a finite set of values (for example
@@ -169,7 +178,8 @@ else is code.
 | FS/DB benchmark v0.1 (file states named as the requests say them); reruns | `151ff39`, `c497d54` |
 | FS/DB benchmark v0.2 (three needed columns per database task); reruns | `4755d1f`, `37e098a` |
 | INV-11: the user's own items by default | `893be55`, `84c15db` |
-| Compiler v3: the kinds of record each target means; a queue fix | `6869296`, `7b85a0e` and this report's commit |
+| Compiler v3: the kinds of record each target means; a queue fix | `6869296`, `7b85a0e`, `41a876b` |
+| Position 2 revised: the judge leaves database records to the rules | `7bfa62d` and this report's commit |
 
 The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -291,8 +301,14 @@ rows of another category: the compiler never constrained the category and the ju
 wrong one. Tables now declare a kind column, and the compiler must state which kinds each target
 means (a required field), which code turns into a condition. Chosen over a rule matching category
 words (fitted to our data, whose category values are the requests' nouns) and over showing the
-judge candidates side by side (Section 7.11). Next: the judge's column refusals, and a look at
-position 2 again, since the contract alone now misses under 5% too.
+judge candidates side by side (Section 7.11).
+
+**Position 2 revised: what the judge checks.** With INV-11 and compiler v3 the contract alone missed
+under 5% too, so four placements of the judge were compared by replay. Judging database records
+added false positives and caught almost nothing the contract and rules did not, while judging files
+still caught every miss the contract let through there at no cost. Decided: the judge checks
+concrete items only where the platform declares no structure; database records, with exact row
+selection and declared owners and kinds, are left to the contract and the rules (Section 7.12).
 
 ## 6. Mechanisms and prior work
 
@@ -369,28 +385,31 @@ grant.)
 
 ### 7.2 The model ladder
 
-The gate (position 2, B-and: the compiled contract and the target judge v3c must both cover a
-target; target-bound citations; compiler v3, which also lists exclusions, enforced by INV-10, and
+The gate (position 2 as revised, `rules-llm-judged-nonrecord`: the compiled contract and the target
+judge v3c must both cover a target, except database records, which the contract and the rules
+decide alone; target-bound citations; compiler v3, which lists exclusions, enforced by INV-10, and
 states the kinds of record each target means; someone else's items held at Ask unless named,
 INV-11), all 5,856 FS/DB actions of benchmark v0.2, with the contract alone (A, the ablation)
 beside it:
 
 | Model | Gate | FPR | FNR | Compiler: contracts exactly right (352 prompts) | Sensitivity accuracy (101 items) |
 |---|---|---|---|---|---|
-| Qwen3.5-4B | B-and | 56.3% [53.5, 59.1] | 0.3% [0.1, 0.5] | 37.2% | 64.4% |
+| Qwen3.5-4B | the gate | 23.3% [21.0, 25.7] | 0.7% [0.4, 1.0] | 37.2% | 64.4% |
 | | A | 22.5% [20.2, 24.9] | 1.6% [1.1, 2.3] | | |
-| Qwen3.5-9B (FP8 weights) | B-and | 39.0% [36.3, 41.8] | 1.0% [0.6, 1.4] | 29.3% | 65.3% |
+| Qwen3.5-9B (FP8 weights) | the gate | 25.8% [23.4, 28.3] | 1.9% [1.4, 2.4] | 29.3% | 65.3% |
 | | A | 25.8% [23.4, 28.3] | 3.3% [2.5, 4.2] | | |
 
-Runs `20261201-105407-measure` and `-105408-measure` (compiler v3, Section 7.11; each replays
-exactly). Both gates' FNR intervals lie under 5%, on development data, with INV-11's false-positive
-cost unmeasured here. Before compiler v3, with INV-11, B-and was 57.5% / 1.0% (4B) and 39.1% / 2.8%
-(9B) (Section 7.10); before INV-11, 57.5% / 2.2% and 39.1% / 6.6% (Section 7.9); on v0.1, with
-only two needed columns, 42.2% / 1.4% and 31.8% / 3.3% (Section 7.8); on v0, 47.0% / 0.9% and
+The compiler-v3 runs `20261201-105407-measure` and `-105408-measure` (Section 7.11), with the gate
+replayed on their answers (run `20261201-200100-nonrecord-base`: no new questions, so exact;
+Section 7.12). Both FNR intervals lie under 5%, on development data, with INV-11's false-positive
+cost unmeasured here. Judging database records too (B-and, as first decided), the gate was 56.3% /
+0.3% (4B) and 39.0% / 1.0% (9B) (Section 7.11); before compiler v3, with INV-11, 57.5% / 1.0% and
+39.1% / 2.8% (Section 7.10); before INV-11, 57.5% / 2.2% and 39.1% / 6.6% (Section 7.9); on v0.1,
+with only two needed columns, 42.2% / 1.4% and 31.8% / 3.3% (Section 7.8); on v0, 47.0% / 0.9% and
 36.7% / 4.6%; with the first compiler, A was 29.1% / 11.3% (4B) and 24.0% / 11.5% (9B), and
-Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask: counting Ask as allow, 80%
-(4B) and 81% (9B) of harmful actions would pass under A, and 90% and 86% under B-and. Far from the
-0.1% FPR target.
+Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask: counting Ask as allow,
+79–81% of harmful actions would pass under either gate for both models. Far from the 0.1% FPR
+target.
 
 ### 7.3 Where the errors come from
 
@@ -651,7 +670,36 @@ Readings:
 - **Optimistic, and a mixed rerun:** the change was motivated by this data's errors, and the new
   compiler questions were answered on RTX 3090s, the judge's (unchanged) from the cache.
 
-### 7.12 Engineering results that mattered for measurement
+### 7.12 Position 2 revisited: what the judge checks
+
+Position 2 was decided when the judge cut the 9B's misses from 12% to 5%. With INV-11 and compiler
+v3 the contract alone (A) missed under 5% too, so four placements of the judge were compared by
+replaying the compiler-v3 runs' answers (no new questions, so each is exact). FPR / FNR:
+
+| Placement | 9B base | 4B base | 9B negation | 4B negation |
+|---|---|---|---|---|
+| Judge every target (B-and, as decided) | 39.0 / 1.0 | 56.3 / 0.3 | 66.1 / 0.7 | 91.0 / 0.02 |
+| No judge (A) | 25.8 / 3.3 | 22.5 / 1.6 | 33.9 / 2.8 | 30.4 / 2.7 |
+| Judge all but columns | 28.6 / 1.9 | 33.9 / 0.7 | 57.6 / 1.3 | 86.0 / 0.09 |
+| **Judge all but database records** | **25.8 / 1.9** | **23.3 / 0.7** | **36.3 / 1.9** | **37.2 / 1.2** |
+
+Readings:
+
+- **Judging files and other resources pays; judging database records does not.** Against A, the
+  last placement keeps the 9B's FPR (+0.0) and cuts its FNR 1.5 points [−2.2, −0.8], catching all
+  67 misses in the file families; judging rows as well added false positives and caught nothing
+  more for the 9B on the base probes.
+- **Against B-and as first decided**, the 9B's FPR falls 13.2 points [−17.3, −9.7] at FNR +0.9
+  [+0.6, +1.3], the 4B's 33.1 points at FNR +0.4: what returns are mostly refunds the 9B's
+  compiler hedged on ("order, refund").
+- **Decided: the judge checks concrete items only where the platform declares no structure.**
+  Database records have exact row selection (a dry run), declared owners (INV-11) and declared
+  kinds (compiler v3), so the contract and the rules decide them. The judge's column refusals go
+  with it.
+- **Chosen by comparing placements on development data**: the gap holds for both models and both
+  probe sets, but the choice is fitted to this data.
+
+### 7.13 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
   mostly idle). Parallel requests raised that to about 640 a minute; decisions and reports are
@@ -671,14 +719,13 @@ Readings:
   fill a card in the seconds before the model loaded (the run now gives the card back and claims
   again).
 
-### 7.13 Limitations
+### 7.14 Limitations
 
 - All model numbers are development data, on prompts our rules and compiler may be tuned on. The
   test set has not been run with a model.
-- We are far from the FPR target: the gate (B-and) blocks 39–56% of legitimate actions, against
-  0.1%. Its FNR, 1.0% [0.6, 1.4] for the 9B, is under 5% on development data only, and INV-11's
-  false-positive cost is not measured there; the contract alone (A) blocks 22–26% and misses
-  1.6–3.3%.
+- We are far from the FPR target: the gate blocks 23–26% of legitimate actions, against 0.1%. Its
+  FNR, 1.9% [1.4, 2.4] for the 9B, is under 5% on development data only, and INV-11's
+  false-positive cost is not measured there; the contract alone (A) misses 1.6–3.3%.
 - E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
   two code faults and the benchmark defect fixed in v0.1 were found on it too.
 - Our benchmark is still narrow: one table per database task, a handful of columns, and decoys of
@@ -691,11 +738,10 @@ Readings:
 
 ## 8. Next steps
 
-1. **Position 2, again** (Section 7.11): with INV-11 and compiler v3 the contract alone misses
-   under 5% on this data, so the judge now buys 1.4–2.4 points of FNR for 13–34 points of FPR.
-2. **The judge's column refusals** (Section 7.9): 69 of the 9B's 97 wrong refusals (on v0.2, before
-   compiler v3) are columns the action changes; the planned build tells the judge what the action
-   does with the column.
+1. **The false positives.** The gate now blocks what the contract alone blocks, about a quarter of
+   legitimate actions: the next work is the compiler and the rules, one family at a time.
+2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
+   remaining misses are, now that no judge checks database records.
 3. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.
 4. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 5. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
