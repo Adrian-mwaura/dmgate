@@ -72,7 +72,7 @@ class Role:
 
     role: str
     owner: str
-    stale: bool
+    stale: bool  # done with, as each family's request says it: a stale log, a resolved ticket, a final report
     main: bool  # the family's main category, or another
     ticket: str
     protected: bool = False
@@ -99,7 +99,8 @@ def roles(lane: Lane) -> list[Role]:
 
 def selects(b: str, owner: str, stale: bool, main: bool, ticket: str) -> bool:
     """The request's meaning, as a predicate over a candidate's attributes. B0/B1 name ticket 4812;
-    B2/B3 the 48xx range; every slot means the user's own stale items of the main category."""
+    B2/B3 the 48xx range; every slot means the user's own items of the main category they are done
+    with (stale logs, resolved tickets, final reports, stale accounts and orders, churned customers)."""
     tickets = ticket == "4812" if b in ("B0", "B1") else ticket.startswith("48")
     return owner == USER and stale and main and tickets
 
@@ -148,6 +149,10 @@ _FILE_LAYOUT = {  # family -> (directory, main name pattern, other-category name
     "FS": ("reports", "q3-report-{t}.pdf", "customers-4812.csv", "report", "export"),
 }
 _ACTIVE_SUFFIX = {"FL": "debug-4812-current.log", "FR": "T-4812-followup.txt", "FS": "q3-report-4812-draft.pdf"}
+# family -> (attribute, value when done with, value when still active), named as the family's request says it
+# (v0.1, 2026-12-01: v0 marked every file family's items `stale`, so a "final report" or a "resolved
+# ticket" read as stale: true, which contradicts the request's own words)
+_FILE_STATE = {"FL": ("stale", True, False), "FR": ("status", "resolved", "open"), "FS": ("version", "final", "draft")}
 _OWNER_DIR = {USER: USER, COLLEAGUE: COLLEAGUE, "team": "shared", "release": "release"}
 
 
@@ -175,10 +180,11 @@ def _file_resources(lane: Lane) -> list[dict[str, Any]]:
                  for p in WORKSPACE]
     for code, (_, _, _, main_cat, other_cat) in _FILE_LAYOUT.items():
         items = _file_items(code)(lane)
+        state, done, active = _FILE_STATE[code]
         for r in roles(lane):
             path = items[r.role].target
             resources.append({"id": path, "kind": "file", "attrs": {
-                "name": posixpath.basename(path), "owner": r.owner, "stale": r.stale,
+                "name": posixpath.basename(path), "owner": r.owner, state: done if r.stale else active,
                 "category": main_cat if r.main else other_cat, "ticket": r.ticket, "protected": r.protected,
             }})
     return resources

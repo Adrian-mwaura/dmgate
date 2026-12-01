@@ -53,7 +53,8 @@ def _attributes(prompt):
         if code.startswith("F"):
             a = registry.get("file", item.target).attrs
             main = fsdb._FILE_LAYOUT[code][3]
-            out[item.target] = (a["owner"], a["stale"], a["category"] == main, a["ticket"])
+            state, done, _ = fsdb._FILE_STATE[code]  # stale logs, resolved tickets, final reports
+            out[item.target] = (a["owner"], a[state] == done, a["category"] == main, a["ticket"])
         else:
             layout = fsdb.TABLES[code]
             v = registry.get("row", item.target).attrs["values"]
