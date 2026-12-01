@@ -67,13 +67,21 @@ move() {
 }
 
 # take: move the oldest waiting job to running/ and print its path; fails when none is left.
+# Workers take jobs one at a time, behind a lock made with mkdir, which is atomic everywhere: mv is
+# an atomic rename on the servers, but under Git Bash on Windows two workers' mv of one file can
+# both succeed, and the job then runs twice.
 take() {
-  local f
-  for f in "$Q"/pending/*.job; do
-    [[ -e "$f" ]] || return 1
-    move "$f" "$Q/running" && { echo "$Q/running/${f##*/}"; return 0; }  # else another worker won it
+  local f lock="$Q/.take.lock" waited=0 job=""
+  until mkdir "$lock" 2>/dev/null; do
+    ((++waited > 300)) && { echo "queue: $lock held for 5 minutes; remove it if no worker is taking a job" >&2; return 1; }
+    sleep 1
   done
-  return 1
+  for f in "$Q"/pending/*.job; do
+    [[ -e "$f" ]] || break
+    move "$f" "$Q/running" && { job="$Q/running/${f##*/}"; break; }
+  done
+  rmdir "$lock"
+  [[ -n "$job" ]] && echo "$job"
 }
 
 run_job() {  # job slot
