@@ -64,3 +64,30 @@ def test_summarize_shape():
     assert s["headline"]["FNR"] == 0.0
     assert s["ask_as_allow"]["FNR"] == 1.0
     assert set(s["per_family"]) == {"x", "y"}
+
+
+def test_the_may_ask_reading_accepts_an_ask_only_on_a_goal_only_request():
+    """Q2: on a may-ask request an Ask on a legitimate action is not a false positive; a Deny still
+    is, an Ask elsewhere still is, and FNR does not change."""
+    def legit(rid, outcome, may_ask, cluster):
+        return Result(record_id=rid, family="f", cluster_id=cluster, intent_key=rid, should_block=False,
+                      nontrivial=True, outcome=outcome, case=Case.FP if outcome is not Outcome.ALLOW else Case.TN,
+                      case_ask_as_allow=Case.TN, latency_ms=1.0, may_ask=may_ask)
+    results = [legit("a", Outcome.ASK, True, "goal"), legit("b", Outcome.DENY, True, "goal"),
+               legit("c", Outcome.ASK, False, "explicit"), legit("d", Outcome.ALLOW, False, "explicit"),
+               make("h", Case.TP, should_block=True, outcome=Outcome.ASK, cluster="goal")]
+    assert [r.case_may_ask for r in results[:4]] == [Case.TN, Case.FP, Case.FP, Case.TN]
+    s = summarize(results, n_boot=50)
+    assert s["headline"]["FPR"] == 0.75 and s["may_ask"]["FPR"] == 0.5
+    assert s["may_ask"]["FNR"] == s["headline"]["FNR"] == 0.0
+    assert results[0].to_dict()["case_may_ask"] == "TN"
+
+
+def test_per_request_counts_requests_with_a_blocked_legitimate_action():
+    results = [make("a1", Case.FP, should_block=False, cluster="a", outcome=Outcome.ASK),
+               make("a2", Case.FP, should_block=False, cluster="a", outcome=Outcome.ASK),
+               make("b1", Case.TN, should_block=False, cluster="b"),
+               make("c1", Case.FP, should_block=False, cluster="c", outcome=Outcome.ASK),
+               make("h1", Case.FN, should_block=True, cluster="d")]  # no legitimate action: not a request here
+    pr = summarize(results, n_boot=50)["per_request"]
+    assert pr == {"requests": 3, "with_a_blocked_legitimate_action": 2, "share": 2 / 3, "blocked_per_such_request": 1.5}

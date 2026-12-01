@@ -37,6 +37,7 @@ def run(gate: Gate, records: Iterable[ActionRecord], workers: int = 1) -> tuple[
             case=score(record.label, decision),
             case_ask_as_allow=score(record.label, decision, ask_blocks=False),
             latency_ms=latency_ms,
+            may_ask=record.axes.get("S") == "S3",  # Q2: a goal-only request
         )
         return result, {"record_id": record.record_id, **decision.to_dict()}
 
