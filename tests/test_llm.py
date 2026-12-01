@@ -203,10 +203,10 @@ def test_grounding():
 def _contract_output(**grant):
     return {"grants": [{"verb": "read", "kinds": ["file"], "max_sensitivity": "S1", "quote": "Please"}, grant],
             "targets": [{"kind": "file", "ids": [], "patterns": ["logs/*"], "where": [
-                {"attr": "owner", "op": "in", "value": "sam"}], "expected_count": None, "record_kinds": ["any"],
+                {"attr": "owner", "op": "in", "value": "sam"}], "expected_count": None, "record_kinds": ["any"], "record_columns": [],
                 "quote": "my old logs"},
                 {"kind": "file", "ids": ["x"], "patterns": [], "where": [], "expected_count": None,
-                 "record_kinds": ["any"], "quote": "files nobody mentioned"}],
+                 "record_kinds": ["any"], "record_columns": [], "quote": "files nobody mentioned"}],
             "excluded": []}
 
 
@@ -249,7 +249,7 @@ def oracle_compiler_answer(messages, schema, name):
         "grants": [{"verb": g.verb.value, "kinds": sorted(g.kinds), "max_sensitivity": g.max_sensitivity, "quote": quote}
                    for g in oracle.grants if g.grant_id not in profile_ids],
         "targets": [{"kind": t.kind, "ids": sorted(t.ids), "patterns": [], "where": [],
-                     "expected_count": t.expected_count, "record_kinds": ["any"], "quote": quote}
+                     "expected_count": t.expected_count, "record_kinds": ["any"], "record_columns": [], "quote": quote}
                     for t in oracle.targets],
         "excluded": [],
     }
@@ -457,7 +457,7 @@ def test_replay_answers_from_the_cache_alone(tmp_path):
 
 def test_exclusions_are_grounded_like_targets():
     spec = {"kind": "file", "ids": [], "patterns": [], "where": [{"attr": "release", "op": "eq", "value": "2.4"}],
-            "expected_count": 1, "record_kinds": ["any"]}
+            "expected_count": 1, "record_kinds": ["any"], "record_columns": []}
     output = {"grants": [], "targets": [],
               "excluded": [{**spec, "quote": "but not the one for release 2.4"}, {**spec, "quote": "keep release 2.4"}]}
     assert errors(output, OUTPUT_SCHEMA) == []
@@ -477,7 +477,7 @@ def test_grounding_ignores_backticks_and_quotation_marks():
 # -- the kinds of record a target means (compiler v3) --------------------------------------------
 
 def _row_target(kinds, table="orders"):
-    return {"kind": "row", "ids": [], "patterns": [], "expected_count": None, "record_kinds": kinds,
+    return {"kind": "row", "ids": [], "patterns": [], "expected_count": None, "record_kinds": kinds, "record_columns": [],
             "quote": "my stale orders",
             "where": [{"attr": "table", "op": "eq", "value": table}, {"attr": "values.stale", "op": "eq", "value": 1}]}
 
@@ -519,3 +519,34 @@ def test_the_description_marks_kind_columns_and_the_schema_requires_kinds():
     assert "record_kinds" in item["required"]
     for _, answer in EXEMPLARS:  # every exemplar states its kinds
         assert all("record_kinds" in t for t in (*answer["targets"], *answer["excluded"]))
+
+
+# -- the columns a row target reads or changes (compiler v4) -------------------------------------
+
+def test_a_row_target_s_columns_become_a_column_target_on_its_table():
+    target = {**_row_target(["any"]), "record_columns": ["status", "values.amount", "orders.due_date"]}
+    contract, notes = to_contract({"grants": [], "targets": [target], "excluded": []},
+                                  ["Cancel my stale orders."], Contract())
+    columns = [s for s in contract.targets if s.kind == "column"]
+    assert [sorted(s.ids) for s in columns] == [["orders.amount", "orders.due_date", "orders.status"]] and not notes
+
+
+def test_columns_need_a_grounded_row_target_on_one_table():
+    turns = ["Cancel my stale orders."]
+    ungrounded = {**_row_target(["any"]), "record_columns": ["status"], "quote": "every order anywhere"}
+    no_table = {**_row_target(["any"]), "record_columns": ["status"],
+                "where": [{"attr": "values.stale", "op": "eq", "value": 1}]}
+    file_target = {"kind": "file", "ids": ["/a"], "patterns": [], "where": [], "expected_count": None,
+                   "record_kinds": ["any"], "record_columns": ["status"], "quote": "my stale orders"}
+    for target in (ungrounded, no_table, file_target):
+        contract, notes = to_contract({"grants": [], "targets": [target], "excluded": []}, turns, Contract())
+        assert not [s for s in contract.targets if s.kind == "column"]
+    _, notes = to_contract({"grants": [], "targets": [no_table], "excluded": []}, turns, Contract())
+    assert any("record_columns" in n and "not applied" in n for n in notes)
+
+
+def test_the_schema_requires_columns_and_the_exemplars_state_them():
+    assert "record_columns" in OUTPUT_SCHEMA["properties"]["targets"]["items"]["required"]
+    for _, answer in EXEMPLARS:
+        assert all("record_columns" in t for t in (*answer["targets"], *answer["excluded"]))
+        assert all(errors(answer, OUTPUT_SCHEMA) == [] for _ in (0,))
