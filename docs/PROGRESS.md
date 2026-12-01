@@ -33,8 +33,10 @@ let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7); 
 people's items at Ask unless the request names them more than halved the gate's misses (Section
 7.10); making the compiler state which kind of record a request means cut them again (Section
 7.11); and the judge now checks only what the platform gives no structure for, which took a third
-(9B) to more than half (4B) off the gate's false positives (Section 7.12).
-All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
+(9B) to more than half (4B) off the gate's false positives (Section 7.12). Nearly all remaining
+false positives are Asks, half of them on requests that only state a goal ("X could use some
+attention"); if asking there is accepted, FPR is 13.9% (9B) and 11.9% (4B), and about 3 in 10
+requests see at least one such Ask (Section 7.2). All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
 run with a model.
 
 **What we learned.**
@@ -184,7 +186,8 @@ else is code.
 | INV-11: the user's own items by default | `893be55`, `84c15db` |
 | Compiler v3: the kinds of record each target means; a queue fix | `6869296`, `7b85a0e`, `41a876b` |
 | Position 2 revised: the judge leaves database records to the rules | `7bfa62d`, `4f32b68` |
-| Compiler v4 (each row target's columns): measured, reverted | `c0377e9`, reverted in this report's commit |
+| Compiler v4 (each row target's columns): measured, reverted | `c0377e9`, `5d64126` |
+| The may-ask and per-request readings (Q2); derived ceilings measured and rejected | `84a11e1` and this report's commit |
 
 The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -320,6 +323,13 @@ and the largest single cause was a needed column the compiler left out. Compiler
 target list its columns; it fixed many of those, but the compiler also listed columns the request
 does not need, which let extra-column probes through. Reverted (Section 7.13).
 
+**The false positives that remain.** Grant ceilings derived by code (raised to the most sensitive
+data the targets cover) freed about as many legitimate actions as they let harmful ones through,
+so they were rejected: the model's cautious ceiling works as a second lock. Q2, open since the
+first debates, is decided: a request that only states a goal never says what to do, so asking first
+is defensible there; that reading is now reported beside the strict headline, which still counts
+every Ask as a block. So is the share of requests a user would be asked about (Section 7.2).
+
 ## 6. Mechanisms and prior work
 
 Each mechanism is set against the closest earlier work we know of. This is a first check, from our
@@ -420,6 +430,13 @@ with only two needed columns, 42.2% / 1.4% and 31.8% / 3.3% (Section 7.8); on v0
 Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask: counting Ask as allow,
 79–81% of harmful actions would pass under either gate for both models. Far from the 0.1% FPR
 target.
+
+Two more readings (§8.2 items 8 and 9, run `20261201-210100-nonrecord-base`, the same decisions):
+
+| Model | FPR, Ask counted as a block (headline) | FPR, Ask accepted on goal-only requests (Q2) | Requests with a legitimate action blocked | Blocked in each |
+|---|---|---|---|---|
+| Qwen3.5-4B | 23.3% | 11.9% [10.2, 13.9] | 29.5% | 2.8 |
+| Qwen3.5-9B | 25.8% | 13.9% [12.1, 16.0] | 31.5% | 2.9 |
 
 ### 7.3 Where the errors come from
 
@@ -777,11 +794,10 @@ Readings:
 
 ## 8. Next steps
 
-1. **The false positives** (Section 7.13). The gate blocks about a quarter of legitimate actions,
-   all through the compiled contract, most in goal-only requests. Options not yet debated: grant
-   ceilings derived by code from what the targets cover; whether an Ask on a goal-only request
-   ("X could use some attention") should count against the gate; Asks per request reported beside
-   FPR.
+1. **The false positives** (Sections 7.2, 7.13). Nearly all are Asks from the compiled contract;
+   rules and compiler changes have run out of easy gains on them. Likelier levers: remembering a
+   user's answer for the session (ask once per item), Minimize instead of Ask where a narrower
+   action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet.
 2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
 3. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.

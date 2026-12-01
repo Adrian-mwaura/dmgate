@@ -818,6 +818,52 @@ doc = "DESIGN.md"
 quote = '''(the 4B gate's misses 32 to 62)'''
 derived = "scripts/misses_by_probe.py results/20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord results/20261201-122256-measure/qwen35-4b/rules-llm-judged-nonrecord"
 
+
+# ---------------------------------------------------------------- the false positives: Q2, per request, derived ceilings
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''if asking there is accepted, FPR is 13.9% (9B) and 11.9% (4B), and about 3 in 10 requests see at least one such Ask'''
+from = ["20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: may_ask.FPR",
+        "20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: may_ask.FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Qwen3.5-4B | 23.3% | 11.9% [10.2, 13.9] | 29.5% | 2.8 |'''
+from = ["20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR may_ask.FPR may_ask.FPR_ci_exact per_request.share per_request.blocked_per_such_request"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Qwen3.5-9B | 25.8% | 13.9% [12.1, 16.0] | 31.5% | 2.9 |'''
+from = ["20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR may_ask.FPR may_ask.FPR_ci_exact per_request.share per_request.blocked_per_such_request"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the gate's false positives are Asks from the compiled contract (9B: 317 of 326)'''
+derived = "results/20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord/results.jsonl: false positives (case FP) 326, of which outcome ASK 317"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the 9B gate's FPR -1.9 [-3.3, -0.7] and FNR +0.6 [+0.3, +0.9], 24 legitimate actions freed for 27 harmful let through; the 4B -0.5 and +0.3'''
+derived = "scripts/compare_runs.py results/20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord results/20261201-210200-ceilings-base/qwen35-9b-fp8/rules-llm-judged-nonrecord (and the 4B: 20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord, 20261201-210200-ceilings-base/qwen35-4b/rules-llm-judged-nonrecord); approximate replays (unasked citation questions failed closed)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(replay, approximate: 165 to 215 citation questions per run were never asked and failed closed'''
+derived = "the replay logs of scripts/replay_ceilings.py (scratch): questions never asked per run, 165 to 215 for the 9B, 86 to 92 for the 4B"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''base probes: may-ask FPR 13.9 (9B, interval 12.1 to 16.0) and 11.9 (4B) against the headline's 25.8 and 23.3; requests with a legitimate action blocked 31.5% (9B) and 29.5% (4B), 2.9 and 2.8 blocked in each'''
+from = ["20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: may_ask.FPR may_ask.FPR_ci_exact",
+        "20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: may_ask.FPR",
+        "20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR",
+        "20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR",
+        "20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_request.share",
+        "20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: per_request.share",
+        "20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_request.blocked_per_such_request",
+        "20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: per_request.blocked_per_such_request"]
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]
