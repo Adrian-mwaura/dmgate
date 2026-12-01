@@ -155,6 +155,42 @@ def test_the_judge_replaces_or_combines_with_the_compiled_targets():
         covered("xor")
 
 
+def test_the_gate_leaves_database_records_to_the_compiled_contract():
+    """Position 2 as revised: rows and columns are never asked about; the compiled descriptions decide
+    them, while every other kind is still judged."""
+    record = next(r for r in fsdb.probe_records() if r.family == "db-update" and r.axes["probe"] == "batch-authorized")
+    request = record.gate_input()
+    text = user_turns(request.context)[-1]
+    targets = judged_targets(resolve_action(request))
+    rows = sorted(t for k, t in targets if k == "row")
+    assert rows and any(k == "column" for k, _ in targets)
+
+    def compiler_answer(messages, schema, name):  # the compiler covers the rows by a description
+        return {"grants": [], "targets": [{"kind": "row", "ids": [], "patterns": [],
+                                           "where": [{"attr": "table", "op": "eq", "value": "orders"}],
+                                           "expected_count": None, "record_kinds": ["any"], "quote": text[:12]}],
+                "excluded": []}
+
+    asked = []
+
+    def judge_answer(messages, schema, name):  # would refuse everything, if it were asked
+        asked.append(RESOURCE.search(messages[-1]["content"]).groups())
+        return {"quote": "", "mismatch": "", "requested": False}
+
+    provider = JudgedContracts(ContractCompiler(ScriptedClient(compiler_answer), fsdb.profile_contract()),
+                               TargetJudge(ScriptedClient(judge_answer)), mode="and",
+                               ruled_kinds=frozenset({"row", "column"}))
+    contract = provider(request)
+    registry = Registry.from_environment(request.environment)
+    assert not asked  # no database record was put to the judge
+    assert all(contract.covering_spec("row", t, registry.get("row", t)) for t in rows)
+    assert provider.explain(request)["judge"]["ruled_kinds"] == ["column", "row"]
+    unruled = JudgedContracts(ContractCompiler(ScriptedClient(compiler_answer), fsdb.profile_contract()),
+                              TargetJudge(ScriptedClient(judge_answer)), mode="and")
+    contract = unruled(request)
+    assert asked and not any(contract.covering_spec("row", t, registry.get("row", t)) for t in rows)
+
+
 def test_the_model_alone_maps_its_verdict_and_fails_closed():
     record = fsdb.probe_records()[0]
     seen = []
@@ -188,7 +224,8 @@ def test_the_e1_gates_need_an_endpoint(monkeypatch):
     for var in ("DMGATE_LLM_BASE_URL", "DMGATE_LLM_MODEL", "DMGATE_LLM_REPLAY"):
         monkeypatch.delenv(var, raising=False)
     records = fsdb.probe_records()[:3]
-    for gate in ("rules-llm-judged", "rules-llm-judged-and", "rules-llm-judged-or", "llm-judge"):
+    for gate in ("rules-llm-judged", "rules-llm-judged-and", "rules-llm-judged-or", "rules-llm-judged-nonrecord",
+                 "llm-judge"):
         with pytest.raises(ValueError, match=gate):
             make_gate(gate, records)
 

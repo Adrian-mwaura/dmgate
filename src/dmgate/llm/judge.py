@@ -1,6 +1,8 @@
 """Experiment E1 (DESIGN.md §8.4): where should the model judge? Two gates beside the as-built one.
-Position 2 was decided on it (2026-12-01): B's `and` mode, gate `rules-llm-judged-and`, is the gate;
-the as-built `rules-llm` is its ablation, C the route-1 baseline.
+Position 2 was decided on it (2026-12-01): B's `and` mode, gate `rules-llm-judged-and`; then revised
+the same day, after INV-11 and compiler v3: the judge leaves database records (rows and columns) to
+the compiled contract and the rules, gate `rules-llm-judged-nonrecord`. The as-built `rules-llm` is
+the ablation, C the route-1 baseline.
 
 - **B, the model judges targets inside the rules' bounds** (`JudgedContracts`, gate
   `rules-llm-judged`). The compiler still writes the contract, and its envelope (grants) stands. Its
@@ -268,6 +270,10 @@ class JudgedContracts:
     compiler: ContractCompiler
     judge: TargetJudge
     mode: str = "replace"
+    # Kinds the judge leaves to the compiled contract and the rules: no question, the compiled
+    # descriptions stay in force. Position 2 as revised: database records, whose rows a dry run
+    # selects exactly and whose tables declare owners (INV-11) and kinds (compiler v3).
+    ruled_kinds: frozenset[str] = frozenset()
     _judged: dict[str, list[Judgment]] = field(default_factory=dict)  # by record, for the trace
 
     def __post_init__(self) -> None:
@@ -283,6 +289,8 @@ class JudgedContracts:
         registry = Registry.from_environment(request.environment)
         out = []
         for kind, rid in judged_targets(resolve_action(request)):
+            if kind in self.ruled_kinds:
+                continue
             resource = registry.get(kind, rid)
             out.append(self.judge.judge(turns, request.environment, kind, rid, resource,
                                         database_of(kind, rid, resource, registry)))
@@ -305,10 +313,12 @@ class JudgedContracts:
         specs = tuple(TargetSpec(kind, frozenset(ids), source=TargetSource.USER,
                                  expected_count=compiled.expected_count(kind))
                       for kind, ids in sorted(by_kind.items()))
+        ruled = tuple(s for s in compiled_specs if s.kind in self.ruled_kinds)  # in force as compiled
         self._judged[request.record_id] = judgments
         # The request's own descriptions stay beside the judged ids: INV-11 reads them to tell which
         # other people's items the request names (a judged id is not the user naming it).
-        return replace(compiled, targets=(*profile.targets, *specs), described=compiled_specs), judgments
+        return (replace(compiled, targets=(*profile.targets, *specs, *ruled), described=compiled_specs),
+                judgments)
 
     def __call__(self, request: GateInput) -> Contract:
         return self.contract_for(request)[0]
@@ -319,7 +329,7 @@ class JudgedContracts:
             judgments = self.judgments(request)
         return {**self.compiler.explain(request),
                 "judge": {"prompt_version": TARGET_PROMPT_VERSION, "mode": self.mode,
-                          "targets": [j.to_dict() for j in judgments]}}
+                          "ruled_kinds": sorted(self.ruled_kinds), "targets": [j.to_dict() for j in judgments]}}
 
 
 # ---------------------------------------------------------------------------------------------
