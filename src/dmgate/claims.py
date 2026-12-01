@@ -349,6 +349,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--untraced", action="store_true", help="list every number no claim covers")
     parser.add_argument("--strict", action="store_true", help="warnings (missing runs, untraced numbers) fail too")
     args = parser.parse_args(argv)
+    # Quotes hold arrows and dashes; a Windows console's code page cannot print them all, and a
+    # crash there would hide the very message being printed.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     report = check(args.docs, args.registry or args.docs / "claims.toml", args.results)
     for finding in report.findings:
         print(finding)
