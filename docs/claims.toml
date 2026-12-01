@@ -864,6 +864,34 @@ from = ["20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord
         "20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_request.blocked_per_such_request",
         "20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: per_request.blocked_per_such_request"]
 
+
+# ---------------------------------------------------------------- the review, stage 5 (the rules on OPA)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Re-examined with the gate's runs on v0.2 (runs `20261201-210100-nonrecord-base`, `-neg`: 4,352 legitimate and 18,048 harmful actions)'''
+derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord (and on the oracle runs 20261201-170815, -170843, -170853 for 'never fire'): the header line"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Q11 (a), Ask when no soft row matches (it decided 450 harmful effects, all writes to protected items, where INV-4 sets the same floor)'''
+derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord (and on the oracle runs 20261201-170815, -170843, -170853 for 'never fire'): no soft row matched (harmful); their facts: write, local, all, envelope permits (ad-hoc check)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Q11 (f), Minimize within one effect (it decided 2,518 harmful effects and 14 legitimate ones)'''
+derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord (and on the oracle runs 20261201-170815, -170843, -170853 for 'never fire'): decided by SR-READ-NARROW, SW-WRITE-NARROW, SD-NARROW"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Carry-overs (Q17): (u) 5 of 11 invariants and 7 of 26 soft rows never fire on any probe, and INV-7 never decides; (v) citations turned 2 legitimate actions to Allow for about 3,800 questions a run (Q11 b)'''
+derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord (and on the oracle runs 20261201-170815, -170843, -170853 for 'never fire'); citation questions per run from the filler traces of the base runs: 3,817 (9B), 3,610 (4B)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''5 of 11 invariants and 7 of 26 soft rows never fire on any probe of either benchmark, citations turned 2 legitimate actions to Allow for about 3,800 questions a run'''
+derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord (and on the oracle runs 20261201-170815, -170843, -170853 for 'never fire')"
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]
