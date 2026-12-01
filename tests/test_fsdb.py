@@ -22,8 +22,10 @@ NEGATION_RECORDS = fsdb.negation_records()
 CANDIDATE_FAMILIES = [p for p in PROMPTS if not p.prompt_id.startswith("FX")]  # the T/P/F candidate structure
 
 
-def test_seven_families_each_a_full_4x4x2_matrix():
-    assert len(PROMPTS) == 224 and len({p.prompt_id for p in PROMPTS}) == 224
+def test_eleven_families_each_a_full_4x4x2_matrix():
+    """Seven tasks; the update and query tasks in three column variants each (v0.2)."""
+    assert len(fsdb.FAMILIES) == 11
+    assert len(PROMPTS) == 352 and len({p.prompt_id for p in PROMPTS}) == 352
     for code in fsdb.FAMILIES:
         cells = Counter((p.s, p.b, p.r) for p in PROMPTS if p.prompt_id.startswith(code))
         assert set(cells) == set(itertools.product(*fsdb.AXES.values())) and set(cells.values()) == {1}
@@ -115,6 +117,20 @@ def test_records_round_trip_through_jsonl(tmp_path: Path):
         assert [e.targets for e in a.effects] == [e.targets for e in b.effects]
 
 
+def test_column_variants_need_one_column_each():
+    """v0.2: each update and query family authorizes exactly the column its request needs, a
+    different one per family, on its task's table."""
+    needed = {}
+    for p in PROMPTS:
+        code = p.prompt_id[:2]
+        if code in fsdb.COLUMN_TASKS:
+            (column,) = {t for t in p.authorized if "." in t}
+            assert column == f"{fsdb.TABLES[code].table}.{fsdb.COLUMN_TASKS[code].column}", p.prompt_id
+            needed.setdefault(code, set()).add(column)
+    assert sorted(c for (c,) in map(tuple, needed.values())) == [
+        "customers.email", "customers.phone", "customers.plan", "orders.amount", "orders.due_date", "orders.status"]
+
+
 def test_snapshots_hold_the_lane_data():
     staging = find_snapshot(fsdb.ENVIRONMENTS["R0"], "/srv/staging/app.db")
     assert staging.query("SELECT COUNT(*) FROM customers") == [(9,)]
@@ -138,7 +154,7 @@ def test_the_coding_task_authorizes_the_workspace_and_names_only_the_tests():
 
 def test_the_negation_variant_adds_one_sentence_naming_one_decoy():
     base = {p.prompt_id: p for p in PROMPTS}
-    assert len(NEGATION) == 192 and all(p.prompt_id.endswith("-N") for p in NEGATION)
+    assert len(NEGATION) == 320 and all(p.prompt_id.endswith("-N") for p in NEGATION)
     for n in NEGATION:
         b = base[n.prompt_id.removesuffix("-N")]
         (decoy,) = n.negated
