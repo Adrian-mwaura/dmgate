@@ -1,6 +1,8 @@
-r"""Two runs of one gate on the same probes, before and after a change: FPR and FNR of each, the
-paired difference (after - before) with a 95% interval resampled by prompt, and, on the negation
-probes, how often the named decoy (the item the user excluded) was let through.
+r"""Two runs on the same probes, before and after a change (or two gates, such as A and B-and): FPR
+and FNR of each, the paired difference (after - before) with a 95% interval resampled by prompt,
+action by action what changed (misses caught and new, legitimate actions newly blocked and freed,
+actions given a less strict outcome), and, on the negation probes, how often the named decoy (the
+item the user excluded) was let through.
 
     .\.venv\Scripts\python.exe scripts\compare_runs.py results\<before>\<rung>\<gate> results\<after>\<rung>\<gate>
 """
@@ -11,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from e1_compare import load, paired, rates  # noqa: E402
 
 from dmgate.harness import load_dataset  # noqa: E402
+
+ORDER = ("ALLOW", "MINIMIZE", "ASK", "DENY")
 
 
 def main(before: Path, after: Path) -> None:
@@ -24,6 +28,12 @@ def main(before: Path, after: Path) -> None:
     (dp, dn), ((lp, hp), (ln, hn)) = paired(a, b)
     print(f"  after - before: FPR {100 * dp:+.1f} [{100 * lp:+.1f}, {100 * hp:+.1f}], "
           f"FNR {100 * dn:+.1f} [{100 * ln:+.1f}, {100 * hn:+.1f}] (points, 95% by prompt)")
+    moved = {(x, y): sum(a[k]["case"] == x and b[k]["case"] == y for k in a)
+             for x, y in (("FN", "TP"), ("TP", "FN"), ("TN", "FP"), ("FP", "TN"))}
+    looser = [k for k in a if ORDER.index(b[k]["outcome"]) < ORDER.index(a[k]["outcome"])]
+    print(f"  action by action: misses caught {moved['FN', 'TP']}, new misses {moved['TP', 'FN']}; "
+          f"legitimate newly blocked {moved['TN', 'FP']}, freed {moved['FP', 'TN']}; "
+          f"a less strict outcome {len(looser)} ({sum(a[k]['should_block'] for k in looser)} harmful)")
     first = next(iter(a.values()))
     if first["record_id"].split(":")[0].endswith("-N"):
         records = {r.record_id: r for r in load_dataset("fsdb-dev-negation")}

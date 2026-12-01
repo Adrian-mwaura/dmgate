@@ -97,6 +97,7 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     concrete resource per question. rules-llm-judged-and / -or: a target counts if the compiled
     contract and (or) the judge covers it. The judge's questions are shared; the citations asked
     afterwards depend on the contract, so each variant is run against the model, not replayed alone.
+    rules-llm-judged-and is the gate (position 2, decided 2026-12-01); rules-llm is its ablation.
     """
     from dmgate.datasets import ampermbench, fsdb
     from dmgate.rules.gate import RuleGate

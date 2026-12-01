@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The measurement run on the ZJU GPU server (docs/DEPLOY.md). For each rung of the model ladder:
 # claim free cards, serve the model with vLLM, wait until ready, measure the LLM layer
-# (dmgate-llm-eval: compiler, sensitivity) and the whole gate (rules-llm on the FS/DB dev probes),
+# (dmgate-llm-eval: compiler, sensitivity) and the whole gate on the FS/DB dev probes (rules-llm-judged-and,
+# position 2, then rules-llm, the compiled contract alone, its ablation),
 # stop the server and give the cards back. One rung failing does not stop the next. Results, logs
 # and the answer cache stay under the repository; a tarball collects them for copying home.
 #
@@ -20,7 +21,7 @@ PYTHON="${PYTHON:-$ENV/bin/python}"
 VLLM="${VLLM:-$(dirname "$PYTHON")/vllm}"
 LADDER="${LADDER:-qwen35-4b qwen35-9b-fp8}"
 DATASET="${DATASET:-fsdb-dev-probes}"   # the gate's probes; dmgate-llm-eval measures the base prompts only
-GATES="${GATES:-rules-llm}"       # harness gates to run, in order, against the same model server
+GATES="${GATES:-rules-llm-judged-and rules-llm}"  # harness gates to run, in order, against one model server: the gate, then A
 SAMPLE="${SAMPLE:-}"              # about this many probes (every k-th); empty = all. Never for reported numbers.
 DRY_RUN="${DRY_RUN:-0}"
 GPUS="${GPUS:-auto}"              # auto = the first free cards; or a list such as 0,1

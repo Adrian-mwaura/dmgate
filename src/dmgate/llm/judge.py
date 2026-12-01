@@ -1,4 +1,6 @@
 """Experiment E1 (DESIGN.md §8.4): where should the model judge? Two gates beside the as-built one.
+Position 2 was decided on it (2026-12-01): B's `and` mode, gate `rules-llm-judged-and`, is the gate;
+the as-built `rules-llm` is its ablation, C the route-1 baseline.
 
 - **B, the model judges targets inside the rules' bounds** (`JudgedContracts`, gate
   `rules-llm-judged`). The compiler still writes the contract, and its envelope (grants) stands. Its

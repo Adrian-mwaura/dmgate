@@ -57,7 +57,7 @@ decisions, open questions and build plan live in `docs/DESIGN.md`; read it befor
 .\tools\opa\opa.exe test policy\rego -v
 .\tools\opa\opa.exe fmt -w policy\rego
 .\.venv\Scripts\dmgate-llm-eval.exe --task compiler,sensitivity       # needs an endpoint, see docs/DEPLOY.md
-.\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm
+.\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm-judged-and   # the gate (position 2); rules-llm, its ablation
 .\.venv\Scripts\dmgate-claims.exe                                       # docs' numbers against their runs
 .\scripts\server.ps1 -Queue "add LADDER=qwen35-4b GATES=rules-llm,llm-judge"   # then -Queue "start 2", -Queue list
 ```

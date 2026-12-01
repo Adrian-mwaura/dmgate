@@ -9,9 +9,25 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-BASH = shutil.which("bash")
-pytestmark = pytest.mark.skipif(
-    BASH is None or "system32" in BASH.lower(), reason="needs a POSIX bash (Git Bash on Windows)")
+
+
+def _posix_bash() -> str | None:
+    """A bash that can run this checkout's scripts: on Windows, Git Bash, never the WSL launchers
+    (in system32 or WindowsApps, which PowerShell finds first): they run Linux, which cannot see a
+    C:/ path. Found next to git, or on the PATH."""
+    if os.name != "nt":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    candidates = [Path(git).resolve().parents[1] / "bin" / "bash.exe"] if git else []
+    candidates.append(shutil.which("bash"))
+    for c in candidates:
+        if c and Path(c).is_file() and not any(s in str(c).lower() for s in ("system32", "windowsapps")):
+            return str(c)
+    return None
+
+
+BASH = _posix_bash()
+pytestmark = pytest.mark.skipif(BASH is None, reason="needs a POSIX bash (Git Bash on Windows)")
 
 # Prints what measure.sh would: the run's name, and FAILED when asked to (DATASET=broken).
 FAKE_MEASURE = """\

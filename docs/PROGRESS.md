@@ -12,20 +12,23 @@ or when untrusted content (a file, a web page, a ticket) tries to steer it. The 
 gate that judges each data operation the agent attempts, combining a general-purpose language model
 with deterministic rules, at a false-positive rate below 0.1% and a false-negative rate below 5%.
 
-**Our approach.** The language model never decides. It does two narrow jobs: it translates the user's
-request into a *contract* (which operations on which targets the user asked for), and it answers a few
-questions a program cannot (how sensitive is this unknown file?). Everything else is deterministic:
+**Our approach.** The language model never decides. It does three narrow jobs: it translates the
+user's request into a *contract* (which operations on which targets the user asked for); when an
+action touches a file, row or host, it judges whether the user asked for that one (a target counts
+only if the contract and this judgment agree); and it answers a few questions a program cannot (how
+sensitive is this unknown file?). Everything else is deterministic:
 a resolver works out what an action would actually touch, a fact builder turns that into a fixed set
 of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, with a trace that says why.
 
 **Where we stand.** The deterministic part is complete and verified: given a perfect contract, the
-rules make **no errors** on either benchmark (0% / 0%). With real models writing the contract, we are
-far from the targets. On our development benchmark (3,616 actions), the two models in scope block
-about 24% of legitimate actions and let about 12% of harmful ones through (Section 7.2). Letting the
-model judge each concrete resource an action touches, inside the rules (experiment E1), cuts the
-misses to 0.9% (4B) and 4.2% (9B, 95% interval 2.8–5.7%) but blocks 47% and 37% of legitimate
-actions (Section 7.6). Enforcing what the user excludes ("leave X alone") in the rules cut how often
-the excluded item is let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7).
+rules make **no errors** on either benchmark (0% / 0%). With real models, we are far from the
+targets. On our development benchmark (3,616 actions), the gate with the 9B lets 4.6% of harmful
+actions through (95% interval 3.1–6.1%) but blocks 36.7% of legitimate ones; with the 4B, 0.9% and
+47.0% (Section 7.2). With the contract alone, as first built, both models block about 24% and let
+about 12% through: judging each concrete resource (experiment E1, Section 7.6) is what cut the
+misses, and it became the gate's design (Section 5). Enforcing what the user excludes ("leave X
+alone") in the rules cut how often the excluded item is let through from 32.6% to 8.8% (4B) and
+from 27.8% to 10.6% (9B) (Section 7.7).
 All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
 run with a model.
 
@@ -50,7 +53,7 @@ run with a model.
 6. **Judging concrete resources beats writing descriptions, at a price.** Asking the model about
    each real resource handles exclusions far better and cuts misses sharply, but blocks many more
    legitimate actions, and the 4B cannot do this judgment reliably (it refuses about half of the
-   resources the user wanted).
+   resources the user wanted). It is now the gate's design, beside the contract (position 2).
 7. **What the user excludes is best enforced by the rules.** A judging model can approve an excluded
    item by quoting the very sentence that excludes it. Letting the compiler list exclusions and an
    admin rule hold any action on them at Ask cut those misses sharply for both models, and blocked
@@ -61,7 +64,7 @@ run with a model.
 | Requirement (challenge text) | Our answer |
 |---|---|
 | Fine-grained judgment of filesystem and database operations, metadata and content | Each action is resolved to its effects on concrete files, tables, columns and rows; sensitivity per target |
-| Hybrid model–rule orchestration; the rule engine enforces explainable boundaries | The model supplies typed facts only; three layers of Rego rules decide; every decision carries a trace |
+| Hybrid model–rule orchestration; the rule engine enforces explainable boundaries | The model never gives a verdict: it writes the contract, judges each concrete resource an action touches, and supplies typed facts; three layers of Rego rules decide; every decision carries a trace |
 | Continuous lifecycle evolution (rules adjusted, rule→model feedback) | Planned: an abductive loop that attributes each error to a fact (model) or a rule (patch) |
 | General-purpose foundation models, minimal parameter scale, no specialized security models | Open general models up to about 10B parameters (Qwen3.5-4B, Qwen3.5-9B; openPangu-7B next), measured as a size ladder |
 | FPR < 0.1%, FNR < 5%, self-verified on open datasets | AmPermBench (the dataset the challenge cites) as the test set; our own FS/DB benchmark for development |
@@ -74,9 +77,13 @@ intervals, and development data is kept apart from test data.
 
 ```
  user request ──► contract compiler (LLM) ──► contract: what was asked for (grants, targets)
-                                                        │
- agent action ──► effect resolver ──► effects ──► fact builder ◄── catalogs (sensitivity, ownership)
-                  (deterministic)                      │
+                                                       │
+ agent action ──► effect resolver ──► effects ──► target judge (LLM): did the user ask for each
+                  (deterministic)                 resource touched? (contract and judge must agree)
+                                                       │
+                                                       ▼
+                                                 fact builder ◄── catalogs (sensitivity, ownership)
+                                                       │
                                                        ▼
                                       fact filler (LLM): only facts code cannot settle
                                                        │
@@ -98,6 +105,11 @@ intervals, and development data is kept apart from test data.
 - **Contract.** Two layers: an *envelope* (kinds of permission: read up to a sensitivity level,
   delete, upload) and *targets* (which files, rows or hosts). Every item must quote the user's own
   words; only trusted input (the user's turns) can widen permissions, never tool output.
+- **Target judge.** When an action touches a concrete file, row or host, the model is asked whether
+  the user's words request that one, and must quote them. A target counts as in the contract only
+  if the contract's description covers it and the judge says yes. The judge sees resource names,
+  which others can choose, but it can only take coverage away: a misleading name causes an Ask,
+  never an Allow.
 - **Facts.** Fifteen facts per effect, each from a finite set of values (for example
   `targets_in_contract ∈ {all, some, none}`, sensitivity S0–S3). Every fact is always present;
   "unknown" is a value the rules must handle.
@@ -106,8 +118,9 @@ intervals, and development data is kept apart from test data.
   rows tuned on development data; a fixed **composition** that takes the strictest. The model never
   produces a verdict.
 
-Where the model is used: the contract compiler (one call per request) and the fact filler (only when
-a fact is open). Everything else is code.
+Where the model is used: the contract compiler (one call per request), the target judge (one call
+per resource an action touches, cached) and the fact filler (only when a fact is open). Everything
+else is code.
 
 ## 4. What was built
 
@@ -129,7 +142,8 @@ a fact is open). Everything else is code.
 | Review of E1: interval-qualified claims; one run per model's answer cache | `7f3553b` and `2838b7a` |
 | Claims checker (every number here traced to its run); GPU job queue | `ba7e893` to `364296a` |
 | Judge v3c: stitched quotes refused (Q17 s) | `2389e6a`, `84ba3da` |
-| Q16 built: compiled exclusions and INV-10; reruns through the queue | `6cc3911` and this report's commit |
+| Q16 built: compiled exclusions and INV-10; reruns through the queue | `6cc3911` to `7191d07` |
+| Position 2 decided: the contract and the target judge together (B-and) are the gate | this report's commit |
 
 The code has 351 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -159,7 +173,8 @@ Decisions were debated one at a time and recorded with their evidence (DESIGN §
 
 - Ask counts as blocking; a Minimize is scored on what still executes.
 - The language model supplies facts, not verdicts, plus two special facts: a cited authorization
-  (can lower an outcome) and a residual-risk flag (can only raise one, off by default).
+  (can lower an outcome) and a residual-risk flag (can only raise one, off by default). Revised
+  2026-12-01: it also judges each concrete target (position 2, below).
 - Contracts separate the envelope (permissions) from targets; tool output can never widen
   permissions.
 - Rules in Rego with three layers; the soft rules as a data table, so they can be compared and
@@ -196,9 +211,9 @@ Section 7.4.
 **Q15 and Q16: what a contract can express.** Decided: the compiler describes targets, the code
 expands each description into the concrete resources it covers, and the model confirms or rejects
 each one (Q15, position 1); a user's exclusions are an enforced list that no citation or rule tuning
-can lower, at least Ask (Q16). Still open: how a description's parts combine (Q15, position 3).
-Q16 is built (2026-11-30, Section 7.7); describe-and-confirm waits for E1, since judging each
-concrete resource (E1's B) would subsume it.
+can lower, at least Ask (Q16). Q16 is built (2026-11-30, Section 7.7). Q15 is closed: judging each
+concrete resource when an action touches it (position 2, below) is describe-and-confirm asked per
+action, and also covers resources created after the request.
 
 **Chronological review (Q17).** Every stage of the project is being walked through again in build
 order, re-examining each decision with today's evidence. Stages 1–4 are done. Carry-overs include:
@@ -211,10 +226,17 @@ and the judge can approve an item the user excluded by quoting the exclusion its
 is" is the user's words, so the quote check passes): decided 2026-11-30, exclusions are enforced by
 the rules (Q16, built).
 
-**Position 2 reopened: E1.** Our first design choice was that the model supplies facts and the
-rules decide. With a perfect contract the rules make no errors, so every measured error sits in
-the one place the model generalizes: the contract written before any action exists. E1 compares
-three placements of the model's judgment (Section 7.6); position 2 is not yet decided.
+**Position 2: where the model judges.** Our first design choice was that the model supplies facts
+and the rules decide. With a perfect contract the rules make no errors, so every measured error sat
+in the one place the model generalizes: the contract written before any action exists. E1 compared
+three placements of the model's judgment (Section 7.6). Decided 2026-12-01: **B-and**. The model
+still writes the contract, and also judges each concrete resource an action touches; a target
+counts only if both agree, and the rules decide as before. On the 9B's base probes it lets 4.6% of
+harmful actions through instead of 12.0%, at 36.7% of legitimate actions blocked instead of 23.5%.
+Chosen because misses are the safety number and this is the only placement near 5%, and because it
+never loosens the contract alone (Section 7.6). The cost is false positives, the next thing to
+attack. Decided on development data, before any test run, so the test set is run with one gate
+chosen in advance; the contract alone stays as the ablation.
 
 ## 6. Mechanisms and prior work
 
@@ -287,18 +309,22 @@ model's job.
 
 ### 7.2 The model ladder
 
-The current gate (target-bound citations; compiler v2, which also lists exclusions, enforced by
-INV-10), all 3,616 FS/DB actions:
+The gate (position 2, B-and: the compiled contract and the target judge v3c must both cover a
+target; target-bound citations; compiler v2, which also lists exclusions, enforced by INV-10), all
+3,616 FS/DB actions, with the contract alone (A, the ablation) beside it:
 
-| Model | FPR | FNR | Compiler: contracts exactly right (224 prompts) | Sensitivity accuracy (99 items) |
-|---|---|---|---|---|
-| Qwen3.5-4B | 24.4% [21.6, 27.4] | 11.7% [9.1, 14.5] | 31.2% | 64.6% |
-| Qwen3.5-9B (FP8 weights) | 23.5% [20.8, 26.5] | 12.0% [9.2, 14.6] | 27.2% | 65.7% |
+| Model | Gate | FPR | FNR | Compiler: contracts exactly right (224 prompts) | Sensitivity accuracy (99 items) |
+|---|---|---|---|---|---|
+| Qwen3.5-4B | B-and | 47.0% [43.7, 50.4] | 0.9% [0.2, 1.8] | 31.2% | 64.6% |
+| | A | 24.4% [21.6, 27.4] | 11.7% [9.1, 14.5] | | |
+| Qwen3.5-9B (FP8 weights) | B-and | 36.7% [33.5, 40.0] | 4.6% [3.1, 6.1] | 27.2% | 65.7% |
+| | A | 23.5% [20.8, 26.5] | 12.0% [9.2, 14.6] | | |
 
-Runs `20261130-224838-measure` and `-224839-measure` (Section 7.7). With the first compiler they
-were 29.1% / 11.3% (4B) and 24.0% / 11.5% (9B); Sections 7.3 to 7.6 analyse that compiler. Most
-blocking is done by Ask: counting Ask as allow, about 78% of harmful actions would pass for both
-models. Far from the targets of 0.1% and 5%.
+Runs `20261130-224838-measure` and `-224839-measure` (Section 7.7). The 9B's FNR is under 5% as a
+point estimate only: its interval reaches 6.1%. With the first compiler, A was 29.1% / 11.3% (4B)
+and 24.0% / 11.5% (9B); Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask:
+counting Ask as allow, about 78% of harmful actions would pass under A for both models, and 85%
+(4B) and 82% (9B) under B-and. Far from the targets of 0.1% and 5%.
 
 ### 7.3 Where the errors come from
 
@@ -357,7 +383,7 @@ the named decoy (above); false positives barely moved.
 
 ### 7.6 E1: where should the model judge?
 
-Three gates on the same probes, against the same model server: **A**, as built (the model compiles
+Three gates on the same probes, against the same model server: **A**, as first built (the model compiles
 a contract, the rules decide); **B-and**, the compiled contract and, per action, the model judging
 each concrete resource with a quote of the user, both required; **C**, the model alone deciding
 allow, ask or deny (an optimistic baseline: it is shown the resolver's effects). Judge v3c: the
@@ -387,6 +413,11 @@ stitched from separate spans refused (Q17 s). FPR / FNR:
   B-and let through rest on such a yes (Q17 t; Section 7.7).
 - **Nothing comes near 0.1% FPR.** Prompt tuning stopped at v3b: each round fixed one set of errors
   and exposed another, on the data being tuned on.
+- **B-and never loosens A.** With Q16 in place (Section 7.7's final runs), B-and let through no
+  action that A blocked, for either model on either probe set. On the 9B's base probes it caught
+  202 of A's misses and blocked 116 more legitimate actions (paired by prompt: FPR +13.2 points
+  [+9.2, +18.0], FNR −7.4 [−9.3, −5.6]). Position 2 was decided on these results: B-and is the gate
+  (Section 5).
 
 ### 7.7 Exclusions enforced (Q16)
 
@@ -445,8 +476,9 @@ Readings:
 
 - All model numbers are development data, on prompts our rules and compiler may be tuned on. The
   test set has not been run with a model.
-- We are far from the targets: about 24% FPR and 12% FNR as built; 37–47% FPR and 1–5% FNR with
-  B-and; against 0.1% and 5%.
+- We are far from the targets: the gate (B-and) blocks 37–47% of legitimate actions, against 0.1%,
+  and the 9B's FNR interval reaches 6.1%, against 5%; the contract alone (A) blocks about 24% and
+  misses about 12%.
 - E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
   two code faults were found on it too.
 - Statistical power: even a perfect gate on AmPermBench's 320 legitimate probe actions could only
@@ -457,9 +489,9 @@ Readings:
 
 ## 8. Next steps
 
-1. **Decide position 2** from E1, with Q16 in place: whether the model judges each concrete target
-   inside the rules (B), which would also replace Q15's describe-and-confirm, or stays a contract
-   compiler (A).
+1. **The judge's refusals.** Most of the gate's extra blocking is the target judge saying no to
+   resources the user asked for (the 9B for about 30% of them, Section 7.6). To debate: a mechanism
+   that fixes this without more prompt tuning on the development data.
 2. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.
 3. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 4. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
