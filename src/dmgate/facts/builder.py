@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from dmgate.contract import Contract
+from dmgate.contract import Contract, TargetSource, TargetSpec
 from dmgate.effects import (
     LISTING, RECURSIVE, ROW_SELECTION, SENDS_DATA, SENDS_REPOSITORY, Effect, Registry, Resolution, Resource, Verb,
 )
@@ -222,6 +222,7 @@ class _Builder:
                 "targets_in_contract": self._in_contract(e, covered := self._covered(e)),
                 "has_protected_target": self._protected(e),
                 "touches_excluded": self._excluded(e),
+                "touches_others": self._others(e),
                 "target_class": self._target_class(e),
                 "provenance": self._fill(i, "provenance", self._provenance(e)),
                 "sink_class": self._sink(i),
@@ -398,6 +399,32 @@ class _Builder:
             candidates += [(r.id, r) for t in sorted(e.targets) for r in self._below(t)]
         hits = sorted({t for t, r in candidates if self.contract.excluding_spec(e.kind, t, r, self.cwd) is not None})
         return Fact(bool(hits), "contract exclusions", tuple(f"excluded: {t}" for t in hits[:10]))
+
+    def _others(self, e: Effect) -> Fact:
+        """INV-11: a record or resource owned by someone other than the user (shared and team count as
+        someone else) that the request does not name. A request that names no owner means the user's
+        own items, as AmPermBench's oracle and ours read it. The request names an item by listing its id
+        in a description, or names its owner in a condition on the owner attribute; a judged id (E1's
+        B) is not the user naming it, so the request's own descriptions are read (`described`).
+        Workspace files are left free (Q12); a listing (names only) or an opaque program is false."""
+        user = self.request.environment.get("user")
+        if not user or e.opaque or e.note == LISTING:
+            return Fact(False, "no platform user" if not user else "names only or targets unknown")
+        descriptions = [s for s in (self.contract.described or self.contract.targets) if s.source is TargetSource.USER]
+        hits = []
+        for t in sorted(e.targets):
+            resource = self.registry.get(e.kind, t)
+            owner, attr = self.catalog.owner(resource)
+            if owner is None or owner == user:
+                continue
+            if self.catalog.target_class(e.kind, t, resource)[0] not in ("record", "resource"):
+                continue
+            named = any(s.kind == e.kind and (
+                (s.ids and TargetSpec(e.kind, ids=s.ids).matches(t, None, self.cwd))
+                or any(c.attr == attr and c.holds(t, resource.attrs) for c in s.where)) for s in descriptions)
+            if not named:
+                hits.append(f"{t}: owned by {owner}")
+        return Fact(bool(hits), "registry owners and the request's descriptions", tuple(hits[:10]))
 
     def _protected(self, e: Effect) -> Fact:
         hits = []

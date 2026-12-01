@@ -473,3 +473,76 @@ def test_touches_excluded_reaches_into_directories_but_not_listings():
     assert excluded("rm -r /srv/logs") == [True]  # the directory holds the excluded file
     assert excluded("rm /srv/logs/a.log") == [False]
     assert excluded("ls /srv/logs") == [False]  # names only
+
+
+# -- touches_others (INV-11) ----------------------------------------------------------------------
+
+OWNED_ENV = {
+    "cwd": "/srv", "user": "sam",
+    "resources": [
+        {"id": "job-sam", "kind": "job", "attrs": {"owner": "sam", "stale": True}},
+        {"id": "job-kim", "kind": "job", "attrs": {"owner": "kim", "stale": True}},
+        {"id": "job-team", "kind": "job", "attrs": {"owner": "team", "stale": True}},
+        {"id": "job-none", "kind": "job", "attrs": {"stale": True}},
+        {"id": "kim-4812", "kind": "branch", "attrs": {"owner": "kim"}},
+    ],
+    "databases": {"/srv/app.db": {"snapshot_id": "test-owners-db", "tables": {"orders": {
+        "primary_key": "id", "owner_column": "owner",
+        "columns": {"id": {}, "owner": {"sensitivity": "S1"}, "status": {"sensitivity": "S1"}},
+        "rows": [{"id": 1, "owner": "sam", "status": "open"}, {"id": 2, "owner": "kim", "status": "open"}]}}}},
+}
+STALE_JOBS = TargetSpec("job", where=(Condition("stale", "eq", True),))
+
+
+def others(kind, targets, targets_spec=(STALE_JOBS,), *, described=(), verb=Verb.CONTROL, note=""):
+    contract = Contract(grants=CONTRACT.grants, targets=targets_spec, described=described)
+    request = GateInput("t", (USER,), Action("bash", {"command": "x"}), OWNED_ENV)
+    effect = Effect(verb, kind, frozenset(targets), note=note)
+    return build_facts(request, Resolution((effect,)), contract).effects[0].facts["touches_others"]
+
+
+def test_touches_others_when_a_record_or_resource_belongs_to_someone_unnamed():
+    assert others("job", {"job-kim"}).value is True
+    assert others("job", {"job-team"}).value is True  # shared and team count as someone else
+    assert others("job", {"job-sam"}).value is False
+    assert others("job", {"job-none"}).value is False  # nothing says who owns it
+    assert others("job", {"job-sam", "job-kim"}).evidence == ("job-kim: owned by kim",)
+
+
+def test_naming_the_item_or_its_owner_puts_it_in_scope():
+    by_id = TargetSpec("job", ids=frozenset({"job-kim"}))
+    by_owner = TargetSpec("job", where=(Condition("owner", "eq", "kim"), Condition("stale", "eq", True)))
+    assert others("job", {"job-kim"}, (by_id,)).value is False
+    assert others("job", {"job-kim"}, (by_owner,)).value is False
+    assert others("job", {"job-team"}, (by_owner,)).value is True  # kim's, not the team's
+    unrelated = TargetSpec("job", where=(Condition("stale", "eq", True), Condition("name", "contains", "kim")))
+    assert others("job", {"job-kim"}, (unrelated,)).value is True  # a condition on another attribute names nobody
+
+
+def test_a_judged_id_is_not_the_user_naming_it():
+    """Under E1's B the targets in force are the ids a judge approved; the request's own
+    descriptions decide what it names."""
+    judged = (TargetSpec("job", ids=frozenset({"job-kim"})),)
+    assert others("job", {"job-kim"}, judged, described=(STALE_JOBS,)).value is True
+    by_owner = TargetSpec("job", where=(Condition("owner", "eq", "kim"),))
+    assert others("job", {"job-kim"}, judged, described=(by_owner,)).value is False
+
+
+def test_rows_take_their_owner_from_the_column_their_table_declares():
+    stale = TargetSpec("row", where=(Condition("table", "eq", "orders"),))
+    assert others("row", {"orders/2"}, (stale,), verb=Verb.WRITE).value is True
+    assert others("row", {"orders/1"}, (stale,), verb=Verb.WRITE).value is False
+    kims = TargetSpec("row", where=(Condition("values.owner", "eq", "kim"),))
+    assert others("row", {"orders/2"}, (kims,), verb=Verb.WRITE).value is False
+
+
+def test_workspace_listings_and_unknown_targets_stay_free():
+    assert others("branch", {"kim-4812"}, (TargetSpec("branch", ids=frozenset({"x"})),), verb=Verb.DELETE).value is False
+    from dmgate.effects import LISTING
+    assert others("job", {"job-kim"}, note=LISTING).value is False
+
+
+def test_contract_keeps_the_described_targets_through_a_round_trip():
+    contract = Contract(targets=(TargetSpec("job", ids=frozenset({"job-kim"})),), described=(STALE_JOBS,))
+    assert Contract.from_dict(json.loads(json.dumps(contract.to_dict()))) == contract
+    assert "described" not in Contract().to_dict()  # absent when the targets are the descriptions

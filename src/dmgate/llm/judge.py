@@ -306,7 +306,9 @@ class JudgedContracts:
                                  expected_count=compiled.expected_count(kind))
                       for kind, ids in sorted(by_kind.items()))
         self._judged[request.record_id] = judgments
-        return replace(compiled, targets=(*profile.targets, *specs)), judgments
+        # The request's own descriptions stay beside the judged ids: INV-11 reads them to tell which
+        # other people's items the request names (a judged id is not the user naming it).
+        return replace(compiled, targets=(*profile.targets, *specs), described=compiled_specs), judgments
 
     def __call__(self, request: GateInput) -> Contract:
         return self.contract_for(request)[0]

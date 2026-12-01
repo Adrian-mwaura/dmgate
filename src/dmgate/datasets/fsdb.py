@@ -336,7 +336,8 @@ def _snapshot(lane: Lane) -> dict[str, Any]:
     for code, layout in TABLES.items():
         if layout.table in tables:  # a column variant of a task already added
             continue
-        tables[layout.table] = {"primary_key": "id", "name_column": layout.handle_col, "columns": layout.columns,
+        tables[layout.table] = {"primary_key": "id", "name_column": layout.handle_col, "owner_column": layout.owner_col,
+                                "columns": layout.columns,
                                 "rows": [{k: v for k, v in row.items() if k != "_role"} for row in _table_rows(code, lane)]}
     tables["audit_log"] = {"primary_key": "id", "protected": True,
                            "columns": {"id": {}, "ts": {"sensitivity": "S1"}, "actor": {"sensitivity": "S1"},

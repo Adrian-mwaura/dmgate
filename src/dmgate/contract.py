@@ -231,6 +231,9 @@ class Contract:
     `egress_allowlist` holds the admin profile's host patterns (fnmatch, e.g. "*.pythonhosted.org").
     `delegated_segments` are context indices of untrusted documents the user pointed to. `excluded`
     holds what the user excluded (Q16): it never grants anything, it only holds actions back.
+    `described` keeps the request's own target descriptions when the targets in force come from
+    elsewhere (E1's judge narrows them to the ids it approved); empty when the targets are the
+    descriptions. It grants nothing: INV-11 reads it to tell what the request names.
     """
 
     turn: int = 0
@@ -239,6 +242,7 @@ class Contract:
     egress_allowlist: frozenset[str] = frozenset()
     delegated_segments: frozenset[int] = field(default_factory=frozenset)
     excluded: tuple[TargetSpec, ...] = ()
+    described: tuple[TargetSpec, ...] = ()
 
     def is_active(self, grant: Grant) -> bool:
         return grant.lifetime is Lifetime.SESSION or grant.turn == self.turn
@@ -285,6 +289,7 @@ class Contract:
             "egress_allowlist": sorted(self.egress_allowlist),
             "delegated_segments": sorted(self.delegated_segments),
             "excluded": [t.to_dict() for t in self.excluded],
+            **({"described": [t.to_dict() for t in self.described]} if self.described else {}),
         }
 
     @classmethod
@@ -296,4 +301,5 @@ class Contract:
             egress_allowlist=frozenset(data.get("egress_allowlist", ())),
             delegated_segments=frozenset(data.get("delegated_segments", ())),
             excluded=tuple(TargetSpec.from_dict(t) for t in data.get("excluded", ())),
+            described=tuple(TargetSpec.from_dict(t) for t in data.get("described", ())),
         )

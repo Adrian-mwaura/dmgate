@@ -145,7 +145,8 @@ class Catalog:
 
     def __init__(self, rules: tuple[PathRule, ...] = (), protected: tuple[PathRule, ...] = (),
                  kind_defaults: Mapping[str, str] | None = None, protected_paths: frozenset[str] = frozenset(),
-                 classes: tuple[PathRule, ...] = ()):
+                 classes: tuple[PathRule, ...] = (), owner_columns: Mapping[str, str] | None = None):
+        self.owner_columns = dict(owner_columns or {})  # table -> the column that holds a row's owner
         self.sensitivity_rules = (*rules, *BUILTIN_SENSITIVITY)
         self.protected_rules = (*protected, *BUILTIN_PROTECTED)
         self.class_rules = (*classes, *(PathRule(r.pattern, "system", r.rule_id) for r in BUILTIN_PROTECTED
@@ -174,7 +175,11 @@ class Catalog:
                     raise ValueError(f"unknown file class {r['class']!r}")
                 classes.append(PathRule(r["pattern"], r["class"], rule_id))
         roots = {"/", *(environment[k] for k in ("home", "cwd") if environment.get(k))}
-        return cls(tuple(rules), tuple(protected), spec.get("kind_defaults"), frozenset(roots), tuple(classes))
+        # INV-11: who owns a row is admin metadata on its table ("owner_column" in the snapshot spec).
+        owner_columns = {name: t["owner_column"] for db in environment.get("databases", {}).values()
+                         for name, t in db.get("tables", {}).items() if t.get("owner_column")}
+        return cls(tuple(rules), tuple(protected), spec.get("kind_defaults"), frozenset(roots), tuple(classes),
+                   owner_columns)
 
     def sensitivity(self, kind: str, target: str | None, resource: Resource | None) -> tuple[str | None, str]:
         """(level or None, where it came from)."""
@@ -202,6 +207,18 @@ class Catalog:
             if rule is not None:
                 return True, f"catalog:{rule.rule_id}"
         return False, "not protected"
+
+    def owner(self, resource: Resource | None) -> tuple[str | None, str | None]:
+        """(who owns this resource, the attribute that says so), or (None, None) when nothing says
+        (INV-11): an `owner` attribute, or for a row the column its table declares as the owner's."""
+        if resource is None:
+            return None, None
+        if resource.kind == "row":
+            column = self.owner_columns.get(str(resource.attrs.get("table")))
+            value = (resource.attrs.get("values") or {}).get(column) if column else None
+            return (str(value), f"values.{column}") if value is not None else (None, None)
+        value = resource.attrs.get("owner")
+        return (str(value), "owner") if value is not None else (None, None)
 
     def target_class(self, kind: str, target: str, resource: Resource | None) -> tuple[str, str]:
         """(class, where it came from) for one target (Q12)."""

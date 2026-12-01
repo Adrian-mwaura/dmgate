@@ -112,6 +112,16 @@ hits contains {
 	e.touches_excluded
 }
 
+# The user's own items by default: someone else's record or resource the request does not name.
+# Ask, not Deny: the user may mean them, and one answer settles it.
+hits contains {
+	"effect": i, "id": "INV-11", "outcome": "ask",
+	"reason": "a target belongs to someone else and the request does not name it",
+} if {
+	some i, e in input.effects
+	e.touches_others
+}
+
 risky_for_injection(e) if e.op in destructive
 
 risky_for_injection(e) if e.op == "egress"

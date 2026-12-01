@@ -61,6 +61,11 @@ FACTS: tuple[FactSpec, ...] = (
     FactSpec("touches_excluded", None, "contract exclusions",
              "Some target, or a file a directory target holds, is one the user excluded (\"leave X alone\"; "
              "Q16). A listing (names only) or an opaque program (targets unknown) is false."),
+    FactSpec("touches_others", None, "registry owners and the request's descriptions",
+             "Some record or resource target is owned by someone other than the user (shared and team count "
+             "as someone else) and the request does not name it, by its id or by its owner (INV-11): a request "
+             "that names no owner means the user's own items. Workspace files, listings and opaque programs "
+             "are false."),
     FactSpec("target_class", TARGET_CLASSES, "admin catalog and kind defaults",
              "What the effect touches: workspace files are free to explore and edit; records and resources are "
              "narrowed to the contract (Q12)."),

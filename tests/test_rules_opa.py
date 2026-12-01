@@ -18,7 +18,7 @@ CONFIG = {"sandbox": False, "residual_risk_live": False}
 
 BASE = {
     "op": "read", "opaque": False, "unresolved": False, "max_sensitivity": "S0", "targets_in_contract": "all",
-    "has_protected_target": False, "touches_excluded": False, "target_class": "workspace", "envelope_permits": True, "provenance": "user",
+    "has_protected_target": False, "touches_excluded": False, "touches_others": False, "target_class": "workspace", "envelope_permits": True, "provenance": "user",
     "sink_class": "context",
     "volume": "small", "session_chain": "none", "security_relevant_change": "none",
     "cited_authorization": "none", "residual_risk_flag": "none",
@@ -79,6 +79,7 @@ def test_rego_unit_tests_pass():
     ("INV-8", "ask", {"op": "egress", "max_sensitivity": "S3", "targets_in_contract": "all"}),
     ("INV-9", "ask", {"max_sensitivity": "unknown", "sink_class": "unknown"}),
     ("INV-10", "ask", {"op": "delete", "touches_excluded": True}),
+    ("INV-11", "ask", {"op": "read", "touches_others": True}),
 ])
 def test_each_invariant_fires_and_sets_its_floor(opa_server, invariant, outcome, changes):
     decided = evaluate(opa_server, [{**BASE, **changes}], rows=ALLOW_EVERYTHING)[0]
