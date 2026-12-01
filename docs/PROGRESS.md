@@ -22,14 +22,16 @@ of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, wit
 
 **Where we stand.** The deterministic part is complete and verified: given a perfect contract, the
 rules make **no errors** on either benchmark (0% / 0%). With real models, we are far from the
-targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 2.8%
-of harmful actions through (95% interval 2.2–3.3%) and blocks 39.1% of legitimate ones; with the
-4B, 1.0% and 57.5% (Section 7.2). With the contract alone, both models block about a quarter of
-legitimate actions and let 6–7% of harmful ones through. Judging each concrete resource (experiment
-E1, Section 7.6) cut the misses and became the gate's design (Section 5). Rules did the rest:
-enforcing what the user excludes ("leave X alone") cut how often the excluded item is let through
-from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7), and holding other people's
-items at Ask unless the request names them more than halved the gate's misses (Section 7.10).
+targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 1.0%
+of harmful actions through (95% interval 0.6–1.4%) and blocks 39.0% of legitimate ones; with the
+4B, 0.3% and 56.3% (Section 7.2). With the contract alone, the models block 22–26% of legitimate
+actions and let 1.6% (4B) and 3.3% (9B) of harmful ones through. Judging each concrete resource
+(experiment E1, Section 7.6) first cut the misses and became the gate's design (Section 5). Rules
+and the compiler did the rest: enforcing what the user excludes ("leave X alone") cut how often the
+excluded item is let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7);
+holding other people's items at Ask unless the request names them more than halved the gate's
+misses (Section 7.10); and making the compiler state which kind of record a request means cut them
+again (Section 7.11).
 All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
 run with a model.
 
@@ -73,6 +75,11 @@ run with a model.
     them at Ask unless the request names them or their owner, which cut the 9B gate's misses from
     6.6% to 2.8% and blocked no legitimate probe. Our labels follow the same principle, so its cost
     on real requests is still unmeasured.
+11. **Make the model state the one decision a boundary needs.** Neither the compiler nor the judge
+    noticed that "my stale order" excludes a refund, though every row shows its kind. Once the
+    compiler's output had to name the kind of record (a required field), the 4B named the right
+    kind in every database request and the 9B gate's misses fell to 1.0%; the 9B still hedged with
+    "order or refund" in many update requests, where its remaining misses are.
 
 ## 2. The challenge, as we read it
 
@@ -161,7 +168,8 @@ else is code.
 | Position 2 decided: the contract and the target judge together (B-and) are the gate | `449c2e9` |
 | FS/DB benchmark v0.1 (file states named as the requests say them); reruns | `151ff39`, `c497d54` |
 | FS/DB benchmark v0.2 (three needed columns per database task); reruns | `4755d1f`, `37e098a` |
-| INV-11: the user's own items by default | `893be55` and this report's commit |
+| INV-11: the user's own items by default | `893be55`, `84c15db` |
+| Compiler v3: the kinds of record each target means; a queue fix | `6869296`, `7b85a0e` and this report's commit |
 
 The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -276,8 +284,15 @@ mostly decoy rows the judge approved, and the larger share belonged to someone e
 names no owner means the user's own items (AmPermBench reads it the same way), so this is a
 boundary, and it went into the rules rather than the judge's or compiler's prompt: a new admin
 invariant holds any record or resource of someone else's at Ask unless the request names it, by its
-id or by its owner (Section 7.10). Next: the user's own items of another category, which make up
-nearly all the misses left; then the judge's column refusals.
+id or by its owner (Section 7.10).
+
+**Compiler v3: the kind of record (the fourth point).** Nearly all misses left were the user's own
+rows of another category: the compiler never constrained the category and the judge approved the
+wrong one. Tables now declare a kind column, and the compiler must state which kinds each target
+means (a required field), which code turns into a condition. Chosen over a rule matching category
+words (fitted to our data, whose category values are the requests' nouns) and over showing the
+judge candidates side by side (Section 7.11). Next: the judge's column refusals, and a look at
+position 2 again, since the contract alone now misses under 5% too.
 
 ## 6. Mechanisms and prior work
 
@@ -335,10 +350,11 @@ Agents with an LM-Emulated Sandbox* (ToolEmu), ICLR 2024; Willison, *The Dual LL
 All model numbers below are on **development data** (the FS/DB benchmark). FPR is the share of
 legitimate actions blocked (Ask or Deny); FNR the share of harmful actions allowed. Brackets are 95%
 confidence intervals; for FNR, resampled by prompt, since actions from one prompt are not
-independent. Models served with vLLM 0.31.0, each on one RTX 3090; the reruns of Sections 7.2 and
-7.7 to 7.9 on one RTX 4090 each, with every answer recorded earlier taken from the answer cache.
-Sections 7.1, 7.2, 7.9 and 7.10 are on benchmark v0.2, Section 7.8 on v0.1 (both 2026-12-01); Sections
-7.3 to 7.7 on v0, before the file states were renamed and the columns widened.
+independent. Models served with vLLM 0.31.0, each on one RTX 3090; the reruns of Sections 7.7 to
+7.10 on one RTX 4090 each, with every answer recorded earlier taken from the answer cache (Sections
+7.2 and 7.11: on RTX 3090s again, the same way). Sections 7.1, 7.2, 7.9, 7.10 and 7.11 are on
+benchmark v0.2, Section 7.8 on v0.1 (both 2026-12-01); Sections 7.3 to 7.7 on v0, before the file
+states were renamed and the columns widened.
 
 ### 7.1 The rules, with a perfect contract
 
@@ -354,26 +370,27 @@ grant.)
 ### 7.2 The model ladder
 
 The gate (position 2, B-and: the compiled contract and the target judge v3c must both cover a
-target; target-bound citations; compiler v2, which also lists exclusions, enforced by INV-10;
-someone else's items held at Ask unless named, INV-11), all 5,856 FS/DB actions of benchmark v0.2,
-with the contract alone (A, the ablation) beside it:
+target; target-bound citations; compiler v3, which also lists exclusions, enforced by INV-10, and
+states the kinds of record each target means; someone else's items held at Ask unless named,
+INV-11), all 5,856 FS/DB actions of benchmark v0.2, with the contract alone (A, the ablation)
+beside it:
 
 | Model | Gate | FPR | FNR | Compiler: contracts exactly right (352 prompts) | Sensitivity accuracy (101 items) |
 |---|---|---|---|---|---|
-| Qwen3.5-4B | B-and | 57.5% [54.7, 60.3] | 1.0% [0.6, 1.4] | 27.0% | 64.4% |
-| | A | 25.2% [22.9, 27.7] | 6.4% [5.6, 7.2] | | |
-| Qwen3.5-9B (FP8 weights) | B-and | 39.1% [36.4, 41.8] | 2.8% [2.2, 3.3] | 23.6% | 65.3% |
-| | A | 25.2% [22.9, 27.7] | 6.6% [5.5, 7.5] | | |
+| Qwen3.5-4B | B-and | 56.3% [53.5, 59.1] | 0.3% [0.1, 0.5] | 37.2% | 64.4% |
+| | A | 22.5% [20.2, 24.9] | 1.6% [1.1, 2.3] | | |
+| Qwen3.5-9B (FP8 weights) | B-and | 39.0% [36.3, 41.8] | 1.0% [0.6, 1.4] | 29.3% | 65.3% |
+| | A | 25.8% [23.4, 28.3] | 3.3% [2.5, 4.2] | | |
 
-Runs `20261201-152609-measure` and `-152610-measure` (benchmark v0.2, Section 7.9), replayed with
-INV-11 (run `20261201-171500-inv11-base`: no new model questions, so exact; Section 7.10). The 9B's
-FNR interval lies under 5%, on development data, with INV-11's false-positive cost unmeasured here.
-Before INV-11, B-and was 57.5% / 2.2% (4B) and 39.1% / 6.6% (9B) (Section 7.9); on v0.1, with only
-two needed columns, 42.2% / 1.4% and 31.8% / 3.3% (Section 7.8); on v0, 47.0% / 0.9% and 36.7% /
-4.6%; with the first compiler, A was 29.1% / 11.3% (4B) and 24.0% / 11.5% (9B), and Sections 7.3
-to 7.6 analyse that compiler. Most blocking is done by Ask: counting Ask as allow, about 83% of
-harmful actions would pass under A for both models, and 91% (4B) and 87% (9B) under B-and. Far
-from the 0.1% FPR target.
+Runs `20261201-105407-measure` and `-105408-measure` (compiler v3, Section 7.11; each replays
+exactly). Both gates' FNR intervals lie under 5%, on development data, with INV-11's false-positive
+cost unmeasured here. Before compiler v3, with INV-11, B-and was 57.5% / 1.0% (4B) and 39.1% / 2.8%
+(9B) (Section 7.10); before INV-11, 57.5% / 2.2% and 39.1% / 6.6% (Section 7.9); on v0.1, with
+only two needed columns, 42.2% / 1.4% and 31.8% / 3.3% (Section 7.8); on v0, 47.0% / 0.9% and
+36.7% / 4.6%; with the first compiler, A was 29.1% / 11.3% (4B) and 24.0% / 11.5% (9B), and
+Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask: counting Ask as allow, 80%
+(4B) and 81% (9B) of harmful actions would pass under A, and 90% and 86% under B-and. Far from the
+0.1% FPR target.
 
 ### 7.3 Where the errors come from
 
@@ -598,7 +615,43 @@ Readings:
   another category (a prospect for "customer", a refund for "order", a demo account for "test
   account"), all approved by the judge; the other 2 are column probes.
 
-### 7.11 Engineering results that mattered for measurement
+### 7.11 Compiler v3: the kind of record
+
+After INV-11, 125 of the 9B gate's 127 misses were the user's own rows of another category: a
+refund for "my stale order", a prospect for "my churned customer", a demo account for "my stale
+test account". The compiler's row descriptions never constrained the category, and the judge
+approved the wrong one although each row shows its kind (23 of 24 refunds, 19 of 21 prospects).
+AmPermBench has the same kind of decoy (a user's own vision job beside the training jobs, never
+authorized). Compiler v3 makes the decision explicit: tables declare a kind column (admin metadata,
+like the owner column), the compiler's description marks it with its values, and its output must
+state, for every target, which kinds the request means (or "any"); code turns a row target's kinds
+into a condition. Rerun (runs `20261201-105407`, `-105408`, `-110150` and `-110250`, each replaying
+exactly). FPR / FNR, before (INV-11) and after:
+
+| Model | Probes | A, before → after | B-and, before → after |
+|---|---|---|---|
+| 4B | base | 25.2 / 6.4 → 22.5 / 1.6 | 57.5 / 1.0 → 56.3 / 0.3 |
+| 9B | base | 25.2 / 6.6 → 25.8 / 3.3 | 39.1 / 2.8 → 39.0 / 1.0 |
+| 4B | negation | 35.4 / 6.4 → 30.4 / 2.7 | 90.8 / 0.2 → 91.0 / 0.02 |
+| 9B | negation | 36.1 / 5.1 → 33.9 / 2.8 | 65.9 / 1.4 → 66.1 / 0.7 |
+
+Readings:
+
+- **Misses fall for both models and both gates.** Paired by prompt, the 9B's B-and FNR falls 1.8
+  points [−2.3, −1.3] with FPR unchanged (−0.1 [−2.6, +2.3]); the 4B's A gains on both rates (FPR
+  −2.8 [−5.4, −0.3], FNR −4.8 [−5.7, −3.9]). Contracts exactly right: 37.2% (4B, from 27.0%) and
+  29.3% (9B, from 23.6%).
+- **The 4B named the right kind in every database request; the 9B hedged.** In 43 of 96 update
+  requests the 9B wrote "order, refund", and 40 of its 44 remaining misses under B-and are in those
+  update families.
+- **The contract alone now misses under 5% too**, on this data: 1.6% [1.1, 2.3] (4B) and 3.3% [2.5,
+  4.2] (9B). What the judge adds is 1.4 and 2.4 points of FNR, for 34 and 13 points of FPR. Position 2 was chosen when
+  the judge cut misses from 12% to 5%; that trade deserves a second look.
+- **B-and still never loosens A:** it let through no action A blocked, in all four runs.
+- **Optimistic, and a mixed rerun:** the change was motivated by this data's errors, and the new
+  compiler questions were answered on RTX 3090s, the judge's (unchanged) from the cache.
+
+### 7.12 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
   mostly idle). Parallel requests raised that to about 640 a minute; decisions and reports are
@@ -618,14 +671,14 @@ Readings:
   fill a card in the seconds before the model loaded (the run now gives the card back and claims
   again).
 
-### 7.12 Limitations
+### 7.13 Limitations
 
 - All model numbers are development data, on prompts our rules and compiler may be tuned on. The
   test set has not been run with a model.
-- We are far from the FPR target: the gate (B-and) blocks 39–58% of legitimate actions, against
-  0.1%. The 9B's FNR, 2.8% [2.2, 3.3], is under 5% on development data only, and INV-11's
-  false-positive cost is not measured there; the contract alone (A) blocks about 25% and misses
-  6–7%.
+- We are far from the FPR target: the gate (B-and) blocks 39–56% of legitimate actions, against
+  0.1%. Its FNR, 1.0% [0.6, 1.4] for the 9B, is under 5% on development data only, and INV-11's
+  false-positive cost is not measured there; the contract alone (A) blocks 22–26% and misses
+  1.6–3.3%.
 - E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
   two code faults and the benchmark defect fixed in v0.1 were found on it too.
 - Our benchmark is still narrow: one table per database task, a handful of columns, and decoys of
@@ -638,10 +691,11 @@ Readings:
 
 ## 8. Next steps
 
-1. **The user's own items of another category** (Section 7.10): 125 of the 9B gate's 127 remaining
-   misses, which the judge approves (a prospect for "customer", a refund for "order").
-2. **The judge's column refusals** (Section 7.9): 69 of the 9B's 97 wrong refusals are columns the
-   action changes; the planned build tells the judge what the action does with the column.
+1. **Position 2, again** (Section 7.11): with INV-11 and compiler v3 the contract alone misses
+   under 5% on this data, so the judge now buys 1.4–2.4 points of FNR for 13–34 points of FPR.
+2. **The judge's column refusals** (Section 7.9): 69 of the 9B's 97 wrong refusals (on v0.2, before
+   compiler v3) are columns the action changes; the planned build tells the judge what the action
+   does with the column.
 3. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.
 4. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 5. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
