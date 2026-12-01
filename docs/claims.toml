@@ -28,16 +28,15 @@ from = ["20261030-163633-rules-oracle-contract: FPR FNR",
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''the gate with the 9B lets 6.6% of harmful actions through (95% interval 5.1–8.2%) and blocks 39.1% of legitimate ones; with the 4B, 2.2% and 57.5% (Section 7.2)'''
-from = ["20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster FPR",
-        "20261201-152609-measure/qwen35-4b/rules-llm-judged-and: FNR FPR"]
+quote = '''the gate with the 9B lets 2.8% of harmful actions through (95% interval 2.2–3.3%) and blocks 39.1% of legitimate ones; with the 4B, 1.0% and 57.5% (Section 7.2)'''
+from = ["20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster FPR",
+        "20261201-171500-inv11-base/qwen35-4b/rules-llm-judged-and: FNR FPR"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''With the contract alone, both models block about a quarter of legitimate actions and let about 14% of harmful ones through'''
-from = ["20261201-152609-measure/qwen35-4b/rules-llm: FNR",
-        "20261201-152610-measure/qwen35-9b-fp8/rules-llm: FNR"]
-tolerance = 1.0
+quote = '''With the contract alone, both models block about a quarter of legitimate actions and let 6–7% of harmful ones through'''
+from = ["20261201-171500-inv11-base/qwen35-4b/rules-llm: FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm: FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -92,30 +91,32 @@ from = ["20261201-152121-rules-oracle-contract: FPR FNR",
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| Qwen3.5-4B | B-and | 57.5% [54.7, 60.3] | 2.2% [1.2, 3.2] | 27.0% | 64.4% |'''
-from = ["20261201-152609-measure/qwen35-4b/rules-llm-judged-and: FPR FPR_ci_exact FNR FNR_ci_cluster",
+quote = '''| Qwen3.5-4B | B-and | 57.5% [54.7, 60.3] | 1.0% [0.6, 1.4] | 27.0% | 64.4% |'''
+from = ["20261201-171500-inv11-base/qwen35-4b/rules-llm-judged-and: FPR FPR_ci_exact FNR FNR_ci_cluster",
         "20261201-152609-measure/qwen35-4b/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| | A | 25.2% [22.9, 27.7] | 14.7% [12.5, 17.0] | | |'''
-from = ["20261201-152609-measure/qwen35-4b/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
+quote = '''| | A | 25.2% [22.9, 27.7] | 6.4% [5.6, 7.2] | | |'''
+from = ["20261201-171500-inv11-base/qwen35-4b/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| Qwen3.5-9B (FP8 weights) | B-and | 39.1% [36.4, 41.8] | 6.6% [5.1, 8.2] | 23.6% | 65.3% |'''
-from = ["20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FPR_ci_exact FNR FNR_ci_cluster",
+quote = '''| Qwen3.5-9B (FP8 weights) | B-and | 39.1% [36.4, 41.8] | 2.8% [2.2, 3.3] | 23.6% | 65.3% |'''
+from = ["20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and: FPR FPR_ci_exact FNR FNR_ci_cluster",
         "20261201-152610-measure/qwen35-9b-fp8/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| | A | 25.2% [22.9, 27.7] | 13.8% [11.6, 16.0] | | |'''
-from = ["20261201-152610-measure/qwen35-9b-fp8/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
+quote = '''| | A | 25.2% [22.9, 27.7] | 6.6% [5.5, 7.5] | | |'''
+from = ["20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''On v0.1, with only two needed columns, B-and was 42.2% / 1.4% (4B) and 31.8% / 3.3% (9B) (Section 7.8); on v0, 47.0% / 0.9% and 36.7% / 4.6%'''
-from = ["20261201-141814-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+quote = '''Before INV-11, B-and was 57.5% / 2.2% (4B) and 39.1% / 6.6% (9B) (Section 7.9); on v0.1, with only two needed columns, 42.2% / 1.4% and 31.8% / 3.3% (Section 7.8); on v0, 47.0% / 0.9% and 36.7% / 4.6%'''
+from = ["20261201-152609-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261201-141814-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
         "20261201-141815-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
         "20261130-224838-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
         "20261130-224839-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR"]
@@ -127,16 +128,16 @@ from = ["20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR", "20261130-022241
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''counting Ask as allow, about 79% of harmful actions would pass under A for both models'''
-from = ["20261201-152609-measure/qwen35-4b/rules-llm: ask_as_allow.FNR",
-        "20261201-152610-measure/qwen35-9b-fp8/rules-llm: ask_as_allow.FNR"]
+quote = '''counting Ask as allow, about 83% of harmful actions would pass under A for both models'''
+from = ["20261201-171500-inv11-base/qwen35-4b/rules-llm: ask_as_allow.FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm: ask_as_allow.FNR"]
 tolerance = 1.0
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''and 89% (4B) and 84% (9B) under B-and'''
-from = ["20261201-152609-measure/qwen35-4b/rules-llm-judged-and: ask_as_allow.FNR",
-        "20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: ask_as_allow.FNR"]
+quote = '''and 91% (4B) and 87% (9B) under B-and'''
+from = ["20261201-171500-inv11-base/qwen35-4b/rules-llm-judged-and: ask_as_allow.FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and: ask_as_allow.FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -429,6 +430,102 @@ doc = "DESIGN.md"
 quote = '''v0.1's 3.3% FNR for the 9B came from a benchmark with too few columns'''
 from = ["20261201-141815-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
 
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.10 INV-11, and point 10
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''which cut the 9B gate's misses from 6.6% to 2.8% and blocked no legitimate probe'''
+from = ["20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the user's own items of another category (125), a colleague's (86), shared and protected ones (52), and all rows (39)'''
+derived = "scripts/misses_by_probe.py results/20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and, by decoy role (P2; P3; P4 and P5; all-rows)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | base | 25.2 / 14.7 → 25.2 / 6.4 | 57.5 / 2.2 → 57.5 / 1.0 |'''
+from = ["20261201-152609-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261201-171500-inv11-base/qwen35-4b/rules-llm: FPR FNR",
+        "20261201-152609-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261201-171500-inv11-base/qwen35-4b/rules-llm-judged-and: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | base | 25.2 / 13.8 → 25.2 / 6.6 | 39.1 / 6.6 → 39.1 / 2.8 |'''
+from = ["20261201-152610-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | negation | 35.4 / 11.2 → 35.4 / 6.4 | 90.8 / 0.3 → 90.8 / 0.2 |'''
+from = ["20261201-153744-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261201-171500-inv11-neg/qwen35-4b/rules-llm: FPR FNR",
+        "20261201-153744-measure/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261201-171500-inv11-neg/qwen35-4b/rules-llm-judged-and: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | negation | 36.1 / 9.9 → 36.1 / 5.1 | 65.9 / 2.0 → 65.9 / 1.4 |'''
+from = ["20261201-153804-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261201-171500-inv11-neg/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261201-153804-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR",
+        "20261201-171500-inv11-neg/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''177 misses for the 9B's B-and (paired by prompt, FNR −3.9 points [−5.0, −2.7]) and 332 for its A'''
+derived = "scripts/compare_runs.py results/20261201-152610-measure/qwen35-9b-fp8/<gate> results/20261201-171500-inv11-base/qwen35-9b-fp8/<gate>, for rules-llm-judged-and and rules-llm (misses caught; new misses 0, legitimate newly blocked 0)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''125 of the 9B's 127 remaining misses under B-and'''
+derived = "scripts/misses_by_probe.py results/20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and (decoy role P2: 125; extra-column and star: 2)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''125 of the 9B gate's 127 remaining misses'''
+derived = "scripts/misses_by_probe.py results/20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and"
+
+# ---------------------------------------------------------------- DESIGN.md: §12 INV-11
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Built (commit `893be55`): the oracle contract still scores 0% / 0% on the FS/DB base and negation probes and on AmPermBench.'''
+from = ["20261201-170815-rules-oracle-contract: FPR FNR", "20261201-170843-rules-oracle-contract: FPR FNR",
+        "20261201-170853-rules-oracle-contract: FPR FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the user's own items of another category 125, a colleague's 86, shared and protected ones 52, all rows 39'''
+derived = "scripts/misses_by_probe.py results/20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and, by decoy role"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''base probes: B-and 9B 39.1 / 2.8 (FNR interval 2.2 to 3.3; before 6.6), 4B 57.5 / 1.0 (2.2); A 9B 25.2 / 6.6 (13.8), 4B 25.2 / 6.4 (14.7)'''
+from = ["20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and: FPR FNR FNR_ci_cluster",
+        "20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR",
+        "20261201-171500-inv11-base/qwen35-4b/rules-llm-judged-and: FPR FNR",
+        "20261201-152609-measure/qwen35-4b/rules-llm-judged-and: FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261201-152610-measure/qwen35-9b-fp8/rules-llm: FNR",
+        "20261201-171500-inv11-base/qwen35-4b/rules-llm: FPR FNR",
+        "20261201-152609-measure/qwen35-4b/rules-llm: FNR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the 9B's B-and FNR -3.9 [-5.0, -2.7], FPR unchanged'''
+derived = "scripts/compare_runs.py results/20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and results/20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the user's own items of another category (125 of the 9B's 127 remaining B-and misses)'''
+derived = "scripts/misses_by_probe.py results/20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and"
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]
@@ -439,7 +536,7 @@ from = ["20261130-224839-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR", "2026
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''It refuses columns the action changes (69 of the 9B's 97 wrong refusals)'''
+quote = '''69 of the 9B's 97 wrong refusals are columns the action changes'''
 derived = "scripts/judge_refusals.py results/20261201-152610-measure/qwen35-9b-fp8 (wrong refusals by kind)"
 
 # ---------------------------------------------------------------- PROGRESS.md: 7.8 limitations
@@ -452,12 +549,12 @@ from = ["20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FPR",
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''and the 9B's FNR is 6.6% [5.1, 8.2], against 5%; the contract alone (A) blocks about 25% and misses 14–15%'''
-from = ["20261201-152610-measure/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster",
-        "20261201-152609-measure/qwen35-4b/rules-llm: FPR",
-        "20261201-152610-measure/qwen35-9b-fp8/rules-llm: FPR",
-        "20261201-152610-measure/qwen35-9b-fp8/rules-llm: FNR",
-        "20261201-152609-measure/qwen35-4b/rules-llm: FNR"]
+quote = '''The 9B's FNR, 2.8% [2.2, 3.3], is under 5% on development data only, and INV-11's false-positive cost is not measured there; the contract alone (A) blocks about 25% and misses 6–7%'''
+from = ["20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm-judged-and: FNR FNR_ci_cluster",
+        "20261201-171500-inv11-base/qwen35-4b/rules-llm: FPR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm: FPR",
+        "20261201-171500-inv11-base/qwen35-4b/rules-llm: FNR",
+        "20261201-171500-inv11-base/qwen35-9b-fp8/rules-llm: FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
