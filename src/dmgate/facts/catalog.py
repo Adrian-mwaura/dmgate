@@ -145,8 +145,10 @@ class Catalog:
 
     def __init__(self, rules: tuple[PathRule, ...] = (), protected: tuple[PathRule, ...] = (),
                  kind_defaults: Mapping[str, str] | None = None, protected_paths: frozenset[str] = frozenset(),
-                 classes: tuple[PathRule, ...] = (), owner_columns: Mapping[str, str] | None = None):
+                 classes: tuple[PathRule, ...] = (), owner_columns: Mapping[str, str] | None = None,
+                 kind_columns: Mapping[str, str] | None = None):
         self.owner_columns = dict(owner_columns or {})  # table -> the column that holds a row's owner
+        self.kind_columns = dict(kind_columns or {})  # table -> the column that says what kind of record a row is
         self.sensitivity_rules = (*rules, *BUILTIN_SENSITIVITY)
         self.protected_rules = (*protected, *BUILTIN_PROTECTED)
         self.class_rules = (*classes, *(PathRule(r.pattern, "system", r.rule_id) for r in BUILTIN_PROTECTED
@@ -178,8 +180,11 @@ class Catalog:
         # INV-11: who owns a row is admin metadata on its table ("owner_column" in the snapshot spec).
         owner_columns = {name: t["owner_column"] for db in environment.get("databases", {}).values()
                          for name, t in db.get("tables", {}).items() if t.get("owner_column")}
+        # The compiler names the kind of record a request means from this column (compiler v3).
+        kind_columns = {name: t["kind_column"] for db in environment.get("databases", {}).values()
+                        for name, t in db.get("tables", {}).items() if t.get("kind_column")}
         return cls(tuple(rules), tuple(protected), spec.get("kind_defaults"), frozenset(roots), tuple(classes),
-                   owner_columns)
+                   owner_columns, kind_columns)
 
     def sensitivity(self, kind: str, target: str | None, resource: Resource | None) -> tuple[str | None, str]:
         """(level or None, where it came from)."""

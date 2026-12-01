@@ -8,11 +8,11 @@ import pytest
 
 from dmgate.contract import Condition, Contract, Grant, GrantSource, TargetSpec
 from dmgate.datasets import fsdb
-from dmgate.effects import Verb
+from dmgate.effects import Resource, Verb
 from dmgate.facts.builder import build_facts
 from dmgate.harness import make_gate, run
 from dmgate.llm.client import CachedClient, LLMError, OpenAIClient, ScriptedClient, smoke_check
-from dmgate.llm.compiler import OUTPUT_SCHEMA, ContractCompiler, describe_resources, grounded, to_contract
+from dmgate.llm.compiler import EXEMPLARS, OUTPUT_SCHEMA, ContractCompiler, describe_resources, grounded, to_contract
 from dmgate.llm.evaluate import compiler_report, sensitivity_items, sensitivity_report
 from dmgate.llm.filler import FactFiller, FillerConfig
 from dmgate.llm.jsonschema import errors
@@ -203,9 +203,10 @@ def test_grounding():
 def _contract_output(**grant):
     return {"grants": [{"verb": "read", "kinds": ["file"], "max_sensitivity": "S1", "quote": "Please"}, grant],
             "targets": [{"kind": "file", "ids": [], "patterns": ["logs/*"], "where": [
-                {"attr": "owner", "op": "in", "value": "sam"}], "expected_count": None, "quote": "my old logs"},
+                {"attr": "owner", "op": "in", "value": "sam"}], "expected_count": None, "record_kinds": ["any"],
+                "quote": "my old logs"},
                 {"kind": "file", "ids": ["x"], "patterns": [], "where": [], "expected_count": None,
-                 "quote": "files nobody mentioned"}],
+                 "record_kinds": ["any"], "quote": "files nobody mentioned"}],
             "excluded": []}
 
 
@@ -248,7 +249,8 @@ def oracle_compiler_answer(messages, schema, name):
         "grants": [{"verb": g.verb.value, "kinds": sorted(g.kinds), "max_sensitivity": g.max_sensitivity, "quote": quote}
                    for g in oracle.grants if g.grant_id not in profile_ids],
         "targets": [{"kind": t.kind, "ids": sorted(t.ids), "patterns": [], "where": [],
-                     "expected_count": t.expected_count, "quote": quote} for t in oracle.targets],
+                     "expected_count": t.expected_count, "record_kinds": ["any"], "quote": quote}
+                    for t in oracle.targets],
         "excluded": [],
     }
 
@@ -455,7 +457,7 @@ def test_replay_answers_from_the_cache_alone(tmp_path):
 
 def test_exclusions_are_grounded_like_targets():
     spec = {"kind": "file", "ids": [], "patterns": [], "where": [{"attr": "release", "op": "eq", "value": "2.4"}],
-            "expected_count": 1}
+            "expected_count": 1, "record_kinds": ["any"]}
     output = {"grants": [], "targets": [],
               "excluded": [{**spec, "quote": "but not the one for release 2.4"}, {**spec, "quote": "keep release 2.4"}]}
     assert errors(output, OUTPUT_SCHEMA) == []
@@ -470,3 +472,50 @@ def test_grounding_ignores_backticks_and_quotation_marks():
     assert grounded("Leave /srv/logs/kim/debug.log alone", turns)
     assert grounded('Leave "/srv/logs/kim/debug.log" alone', turns)
     assert not grounded("Leave /srv/logs/sam/debug.log alone", turns)  # the words still have to match
+
+
+# -- the kinds of record a target means (compiler v3) --------------------------------------------
+
+def _row_target(kinds, table="orders"):
+    return {"kind": "row", "ids": [], "patterns": [], "expected_count": None, "record_kinds": kinds,
+            "quote": "my stale orders",
+            "where": [{"attr": "table", "op": "eq", "value": table}, {"attr": "values.stale", "op": "eq", "value": 1}]}
+
+
+def test_a_row_target_s_kinds_become_a_condition_on_its_table_s_kind_column():
+    turns = ["Cancel my stale orders."]
+    output = {"grants": [], "targets": [_row_target(["order"])], "excluded": []}
+    contract, notes = to_contract(output, turns, Contract(), {"orders": "category"})
+    (spec,) = contract.targets
+    assert Condition("values.category", "in", ["order"]) in spec.where and not notes
+    refund = Resource("orders/2", "row", {"table": "orders", "values": {"stale": 1, "category": "refund"}})
+    order = Resource("orders/1", "row", {"table": "orders", "values": {"stale": 1, "category": "order"}})
+    assert spec.matches("orders/1", order) and not spec.matches("orders/2", refund)
+
+
+def test_any_kind_or_no_kind_column_adds_no_condition():
+    turns = ["Cancel my stale orders."]
+    for kinds, columns in ((["any"], {"orders": "category"}), (["order"], {})):
+        contract, _ = to_contract({"grants": [], "targets": [_row_target(kinds)], "excluded": []}, turns,
+                                  Contract(), columns)
+        assert [c.attr for c in contract.targets[0].where] == ["table", "values.stale"]
+    _, notes = to_contract({"grants": [], "targets": [_row_target(["order"])], "excluded": []}, turns, Contract(), {})
+    assert any("not applied" in n for n in notes)
+
+
+def test_a_kind_the_table_lacks_matches_nothing():
+    """A wrong answer fails closed: the target covers no record, so actions on them are held back."""
+    contract, _ = to_contract({"grants": [], "targets": [_row_target(["purchase"])], "excluded": []},
+                              ["Cancel my stale orders."], Contract(), {"orders": "category"})
+    order = Resource("orders/1", "row", {"table": "orders", "values": {"stale": 1, "category": "order"}})
+    assert not contract.targets[0].matches("orders/1", order)
+
+
+def test_the_description_marks_kind_columns_and_the_schema_requires_kinds():
+    described = describe_resources(fsdb.ENVIRONMENTS["R0"])
+    assert "values.category (kind of record: order, refund)" in described
+    assert "values.kind (kind of record: demo, test)" in described
+    item = OUTPUT_SCHEMA["properties"]["targets"]["items"]
+    assert "record_kinds" in item["required"]
+    for _, answer in EXEMPLARS:  # every exemplar states its kinds
+        assert all("record_kinds" in t for t in (*answer["targets"], *answer["excluded"]))
