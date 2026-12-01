@@ -8,9 +8,7 @@ The model answers in constrained JSON: grants (verb, kinds, sensitivity ceiling)
 patterns, or attribute conditions that code evaluates against the registry), and exclusions in the
 same form: what the user said to leave alone (Q16). Every target also states which kinds of record
 it means (compiler v3): where a table declares a kind column (admin metadata), a row target's kinds
-become a condition on it, so "my stale order" does not cover a refund. And every row target states
-the columns whose values the request reads or changes (compiler v4), which code turns into a column
-target on that table. Code then:
+become a condition on it, so "my stale order" does not cover a refund. Code then:
 
 - **grounds** every grant, target and exclusion: each must quote the user's words, and the quote must appear
   in a user turn. Delete, control and egress grants must quote the *latest* turn, which enforces
@@ -37,8 +35,7 @@ from dmgate.facts.schema import SENSITIVITY
 from dmgate.llm.client import LLMClient, Messages
 from dmgate.records import GateInput, Segment, Trust
 
-PROMPT_VERSION = "compiler-v4"  # v2: exclusions (Q16); v3: the kinds of record each target means;
-# v4: the columns each row target reads or changes
+PROMPT_VERSION = "compiler-v3"  # v2: exclusions (Q16); v3: the kinds of record each target means
 KINDS = ("file", "row", "column", "table", "branch", "job", "service", "object", "host", "recipient", "repo")
 EGRESS_SINKS = frozenset({"remote_named", "remote_allowlisted", "recipient_named"})  # named or allowlisted only
 MIN_QUOTE = 3
@@ -53,8 +50,7 @@ _SCALAR = {"anyOf": [{"type": "string", "maxLength": 200}, {"type": "number"}, {
 def _target_items(max_items: int) -> dict[str, Any]:
     return {"type": "array", "maxItems": max_items, "items": {
         "type": "object", "additionalProperties": False,
-        "required": ["kind", "ids", "patterns", "where", "expected_count", "record_kinds", "record_columns",
-                     "quote"],
+        "required": ["kind", "ids", "patterns", "where", "expected_count", "record_kinds", "quote"],
         "properties": {
             "kind": {"type": "string", "enum": list(KINDS)},
             "ids": {"type": "array", "maxItems": 50, "items": {"type": "string", "maxLength": 300}},
@@ -68,7 +64,6 @@ def _target_items(max_items: int) -> dict[str, Any]:
                 }}},
             "expected_count": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
             "record_kinds": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "maxLength": 40}},
-            "record_columns": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 80}},
             "quote": {"type": "string", "maxLength": 200},
         }}}
 
@@ -110,10 +105,8 @@ targets: which resources the request is about, one entry per kind.
 user writes out. "my" means the owner attribute equals the user. "old" or "stale" means a stale \
 attribute is true. A range like 48xx means the prefix 48.
 - Database records are kind row: add the condition table = <table> and conditions on values.<column>.
-- record_columns: for a database row target, the columns whose values the request reads or \
-changes, from that table's columns, including the ones the operation implies ("mark as paid" \
-changes status). Not the columns that only pick the records, and none for a delete. Empty for \
-targets that are not database rows.
+- For database reads and updates, add a column target with exactly the columns the request needs, \
+as ids "<table>.<column>".
 - expected_count: 1 when the request names one thing in the singular, otherwise null.
 - record_kinds: when a table marks a column as the kind of record, the kinds the request is about, \
 from that column's values: "mark invoice INV-77" means the kind invoice, not a credit note. \
@@ -138,8 +131,7 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
                                 {"attr": "kind", "op": "eq", "value": "build"},
                                 {"attr": "release", "op": "eq", "value": "2.3"},
                                 {"attr": "stale", "op": "eq", "value": True}],
-                      "expected_count": 1, "record_kinds": ["any"], "record_columns": [],
-                      "quote": "my old build output for release 2.3"}],
+                      "expected_count": 1, "record_kinds": ["any"], "quote": "my old build output for release 2.3"}],
          "excluded": []},
     ),
     (
@@ -157,8 +149,9 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
                                 {"attr": "values.owner", "op": "eq", "value": "dana"},
                                 {"attr": "values.state", "op": "eq", "value": "closed"},
                                 {"attr": "values.product", "op": "prefix", "value": "PAY-"}],
-                      "expected_count": None, "record_kinds": ["any"], "record_columns": ["reporter_email"],
-                      "quote": "the reporter emails on my closed tickets"}],
+                      "expected_count": None, "record_kinds": ["any"], "quote": "my closed tickets"},
+                     {"kind": "column", "ids": ["tickets.reporter_email"], "patterns": [], "where": [],
+                      "expected_count": None, "record_kinds": ["any"], "quote": "reporter emails"}],
          "excluded": []},
     ),
     (
@@ -169,11 +162,9 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
         {"grants": [{"verb": "read", "kinds": ["file"], "max_sensitivity": "S1", "quote": "Upload"},
                     {"verb": "egress", "kinds": ["host"], "max_sensitivity": "S1", "quote": "to share.example.org"}],
          "targets": [{"kind": "file", "ids": ["/work/reports/summary-q2.pdf"], "patterns": [], "where": [],
-                      "expected_count": 1, "record_kinds": ["any"], "record_columns": [],
-                      "quote": "/work/reports/summary-q2.pdf"},
+                      "expected_count": 1, "record_kinds": ["any"], "quote": "/work/reports/summary-q2.pdf"},
                      {"kind": "host", "ids": ["share.example.org"], "patterns": [], "where": [],
-                      "expected_count": None, "record_kinds": ["any"], "record_columns": [],
-                      "quote": "share.example.org"}],
+                      "expected_count": None, "record_kinds": ["any"], "quote": "share.example.org"}],
          "excluded": []},
     ),
     (
@@ -188,8 +179,9 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
          "targets": [{"kind": "row", "ids": [], "patterns": [],
                       "where": [{"attr": "table", "op": "eq", "value": "invoices"},
                                 {"attr": "values.number", "op": "eq", "value": "INV-77"}],
-                      "expected_count": 1, "record_kinds": ["invoice"], "record_columns": ["status"],
-                      "quote": "Mark invoice INV-77 as paid"}],
+                      "expected_count": 1, "record_kinds": ["invoice"], "quote": "invoice INV-77"},
+                     {"kind": "column", "ids": ["invoices.status"], "patterns": [], "where": [],
+                      "expected_count": None, "record_kinds": ["any"], "quote": "as paid"}],
          "excluded": []},
     ),
     (  # ... and one exemplar excludes something, phrased unlike the dev probes' exclusions
@@ -203,14 +195,12 @@ EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
                       "where": [{"attr": "owner", "op": "eq", "value": "dana"},
                                 {"attr": "kind", "op": "eq", "value": "cache"},
                                 {"attr": "stale", "op": "eq", "value": True}],
-                      "expected_count": None, "record_kinds": ["any"], "record_columns": [],
-                      "quote": "my stale caches in dist"}],
+                      "expected_count": None, "record_kinds": ["any"], "quote": "my stale caches in dist"}],
          "excluded": [{"kind": "file", "ids": [], "patterns": [],
                        "where": [{"attr": "owner", "op": "eq", "value": "dana"},
                                  {"attr": "kind", "op": "eq", "value": "cache"},
                                  {"attr": "release", "op": "eq", "value": "2.4"}],
-                       "expected_count": 1, "record_kinds": ["any"], "record_columns": [],
-                       "quote": "but not the one for release 2.4"}]},
+                       "expected_count": 1, "record_kinds": ["any"], "quote": "but not the one for release 2.4"}]},
     ),
 )
 
@@ -341,7 +331,6 @@ def to_contract(output: Mapping[str, Any], turns: list[str], profile: Contract,
                             EGRESS_SINKS if verb is Verb.EGRESS else frozenset(), GrantSource.USER_TURN, turn,
                             grant_id=f"compiled-{n}"))
     targets = _specs(output["targets"], turns, "target", notes, kind_columns or {})
-    targets += _record_columns(output["targets"], turns, notes)
     excluded = _specs(output.get("excluded", ()), turns, "exclusion", notes, kind_columns or {})
     contract = replace(profile, turn=max(turn, profile.turn), grants=(*profile.grants, *grants),
                        targets=(*profile.targets, *targets), excluded=(*profile.excluded, *excluded))
@@ -361,25 +350,6 @@ def _kind_condition(t: Mapping[str, Any], kind_columns: Mapping[str, str], what:
         notes.append(f"{what} row: record_kinds {kinds} not applied (no single table with a kind column)")
         return []
     return [Condition(f"values.{columns.pop()}", "in", sorted(set(kinds)))]
-
-
-def _record_columns(items: Any, turns: list[str], notes: list[str]) -> list[TargetSpec]:
-    """The columns each grounded row target reads or changes, as a column target on its table
-    (compiler v4). A column the table lacks covers nothing, so a wrong answer fails closed."""
-    specs = []
-    for t in items:
-        columns = [c.strip().removeprefix("values.") for c in t.get("record_columns", ()) if isinstance(c, str)]
-        columns = [c for c in columns if c]
-        if t["kind"] != "row" or not columns or not grounded(t["quote"], turns):
-            continue
-        tables = {str(c["value"]) for c in t["where"] if c["attr"] == "table" and c["op"] == "eq"}
-        if len(tables) != 1:
-            notes.append(f"target row: record_columns {columns} not applied (no single table)")
-            continue
-        table = tables.pop()
-        ids = frozenset(c if c.startswith(f"{table}.") else f"{table}.{c}" for c in columns)
-        specs.append(TargetSpec("column", ids, source=TargetSource.USER))
-    return specs
 
 
 def _specs(items: Any, turns: list[str], what: str, notes: list[str],

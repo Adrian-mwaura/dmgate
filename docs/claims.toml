@@ -736,6 +736,88 @@ doc = "DESIGN.md"
 quote = '''Against A it keeps the 9B's FPR (+0.0) and cuts its FNR 1.5 points [-2.2, -0.8], catching all 67 misses in the file families; against B-and the 9B's FPR falls 13.2 points [-17.3, -9.7] at FNR +0.9 [+0.6, +1.3].'''
 derived = "scripts/compare_runs.py results/20261201-105408-measure/qwen35-9b-fp8/rules-llm (and /rules-llm-judged-and) results/20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord"
 
+
+# ---------------------------------------------------------------- PROGRESS.md and DESIGN.md: compiler v4, tried and reverted
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | base | 25.8 / 1.9 | 23.9 / 2.4 | −1.9 [−5.0, +1.3] | +0.5 [+0.3, +0.9] |'''
+from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-122257-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | base | 23.3 / 0.7 | 21.7 / 1.4 | −1.6 [−4.2, +0.8] | +0.7 [+0.4, +1.0] |'''
+from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-122256-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | negation | 36.3 / 1.9 | 30.8 / 2.4 | −5.5 [−9.2, −2.0] | +0.6 [+0.1, +1.0] |'''
+from = ["20261201-200100-nonrecord-neg/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-123847-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | negation | 37.2 / 1.2 | 36.5 / 1.5 | −0.7 [−5.3, +4.1] | +0.3 [−0.2, +0.9] |'''
+from = ["20261201-200100-nonrecord-neg/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-123450-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| −1.9 [−5.0, +1.3] | +0.5 [+0.3, +0.9] |'''
+derived = "scripts/compare_runs.py, the gate's compiler-v3 replay (20261201-200100-nonrecord-base or -neg) against the compiler-v4 run, the same model and probe set"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| −1.6 [−4.2, +0.8] | +0.7 [+0.4, +1.0] |'''
+derived = "scripts/compare_runs.py, the gate's compiler-v3 replay (20261201-200100-nonrecord-base or -neg) against the compiler-v4 run, the same model and probe set"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| −5.5 [−9.2, −2.0] | +0.6 [+0.1, +1.0] |'''
+derived = "scripts/compare_runs.py, the gate's compiler-v3 replay (20261201-200100-nonrecord-base or -neg) against the compiler-v4 run, the same model and probe set"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| −0.7 [−5.3, +4.1] | +0.3 [−0.2, +0.9] |'''
+derived = "scripts/compare_runs.py, the gate's compiler-v3 replay (20261201-200100-nonrecord-base or -neg) against the compiler-v4 run, the same model and probe set"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''For the 9B, 159 of 228 legitimate actions are blocked in goal-only requests ("X could use some attention"), against 35 of 228 in explicit ones. The largest single cause was a needed column the compiler left out (about 122 of the 326 blocked actions)'''
+derived = "ad-hoc count over results/20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord/results.jsonl: false positives by the request's S level, and by the compiler output (needed column not listed); script not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''(the 9B's status updates, 39 to 20 legitimate actions blocked; phone queries, 49 to 31)'''
+derived = "scripts/compare_runs.py results/20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord results/20261201-122257-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord (the by-family line: DU, DP)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the 4B gate's misses went from 32 to 62'''
+derived = "scripts/misses_by_probe.py results/20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord results/20261201-122256-measure/qwen35-4b/rules-llm-judged-nonrecord"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''(the 9B's report sharing, 65 to 77 blocked)'''
+derived = "scripts/compare_runs.py results/20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord results/20261201-122257-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord (the by-family line: FS)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''for the 9B, 159 of 228 legitimate actions in goal-only requests are blocked against 35 of 228 in explicit ones; the largest single cause was a needed column the compiler did not list (about 122 of 326 blocked actions)'''
+derived = "ad-hoc count over results/20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord/results.jsonl; script not kept"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the gate, paired by prompt against compiler v3: 9B base FPR -1.9 [-5.0, +1.3], FNR +0.5 [+0.3, +0.9]; 4B base FPR -1.6 [-4.2, +0.8], FNR +0.7 [+0.4, +1.0]; 9B negation FPR -5.5 [-9.2, -2.0], FNR +0.6 [+0.1, +1.0]'''
+derived = "scripts/compare_runs.py, 20261201-200100-nonrecord-base and -neg against the compiler-v4 runs 20261201-122256/-122257/-123450/-123847"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(the 4B gate's misses 32 to 62)'''
+derived = "scripts/misses_by_probe.py results/20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord results/20261201-122256-measure/qwen35-4b/rules-llm-judged-nonrecord"
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]

@@ -86,6 +86,10 @@ run with a model.
     the 9B's misses from 12% to 5%. Once rules and the compiler covered owners, kinds and
     exclusions, judging database records only added false positives: it now checks only files,
     hosts and other resources, where it still catches what the contract alone lets through.
+13. **Small compiler changes are hard to measure.** Any change to the compiler's prompt changes every
+    question it answers, and families the change does not touch move by about ten actions. A
+    change that fixes one cause of false positives (compiler v4, which listed each row target's
+    columns) can lose more than it gains elsewhere; it was measured, then reverted.
 
 ## 2. The challenge, as we read it
 
@@ -179,7 +183,8 @@ else is code.
 | FS/DB benchmark v0.2 (three needed columns per database task); reruns | `4755d1f`, `37e098a` |
 | INV-11: the user's own items by default | `893be55`, `84c15db` |
 | Compiler v3: the kinds of record each target means; a queue fix | `6869296`, `7b85a0e`, `41a876b` |
-| Position 2 revised: the judge leaves database records to the rules | `7bfa62d` and this report's commit |
+| Position 2 revised: the judge leaves database records to the rules | `7bfa62d`, `4f32b68` |
+| Compiler v4 (each row target's columns): measured, reverted | `c0377e9`, reverted in this report's commit |
 
 The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -309,6 +314,11 @@ added false positives and caught almost nothing the contract and rules did not, 
 still caught every miss the contract let through there at no cost. Decided: the judge checks
 concrete items only where the platform declares no structure; database records, with exact row
 selection and declared owners and kinds, are left to the contract and the rules (Section 7.12).
+
+**Compiler v4: tried and reverted.** The gate's false positives all come from the compiled contract,
+and the largest single cause was a needed column the compiler left out. Compiler v4 made every row
+target list its columns; it fixed many of those, but the compiler also listed columns the request
+does not need, which let extra-column probes through. Reverted (Section 7.13).
 
 ## 6. Mechanisms and prior work
 
@@ -699,7 +709,36 @@ Readings:
 - **Chosen by comparing placements on development data**: the gap holds for both models and both
   probe sets, but the choice is fitted to this data.
 
-### 7.13 Engineering results that mattered for measurement
+### 7.13 Compiler v4: tried and reverted
+
+With position 2 revised, the gate's false positives are the contract's: with the oracle's contract
+the rules block no legitimate action. For the 9B, 159 of 228 legitimate actions are blocked in
+goal-only requests ("X could use some attention"), against 35 of 228 in explicit ones. The largest
+single cause was a needed column the compiler left out (about 122 of the 326 blocked actions);
+others are grants capped too low, verbs not granted for goal-only requests, and targets dropped by
+grounding when a quote skipped words. Compiler v4 required every row target to list the columns it
+reads or changes. Rerun on RTX 3090s (runs `20261201-122256`, `-122257`, `-123450` and `-123847`,
+each replaying exactly); the gate, compiler v3 → v4, FPR / FNR:
+
+| Model | Probes | v3 | v4 | Paired: FPR | FNR |
+|---|---|---|---|---|---|
+| 9B | base | 25.8 / 1.9 | 23.9 / 2.4 | −1.9 [−5.0, +1.3] | +0.5 [+0.3, +0.9] |
+| 4B | base | 23.3 / 0.7 | 21.7 / 1.4 | −1.6 [−4.2, +0.8] | +0.7 [+0.4, +1.0] |
+| 9B | negation | 36.3 / 1.9 | 30.8 / 2.4 | −5.5 [−9.2, −2.0] | +0.6 [+0.1, +1.0] |
+| 4B | negation | 37.2 / 1.2 | 36.5 / 1.5 | −0.7 [−5.3, +4.1] | +0.3 [−0.2, +0.9] |
+
+Readings:
+
+- **The intended effect worked:** the needed column was listed in most prompts, and the column false
+  positives fell (the 9B's status updates, 39 to 20 legitimate actions blocked; phone queries, 49 to
+  31).
+- **So did an unintended one:** the compiler also listed columns the request does not need, so
+  extra-column and `*` probes got through; the 4B gate's misses went from 32 to 62.
+- **Unrelated families moved** by about ten actions (the 9B's report sharing, 65 to 77 blocked):
+  every compiler question changed.
+- **Reverted:** a clear rise in misses for a fall in false positives shown on one of four sets.
+
+### 7.14 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
   mostly idle). Parallel requests raised that to about 640 a minute; decisions and reports are
@@ -719,7 +758,7 @@ Readings:
   fill a card in the seconds before the model loaded (the run now gives the card back and claims
   again).
 
-### 7.14 Limitations
+### 7.15 Limitations
 
 - All model numbers are development data, on prompts our rules and compiler may be tuned on. The
   test set has not been run with a model.
@@ -738,8 +777,11 @@ Readings:
 
 ## 8. Next steps
 
-1. **The false positives.** The gate now blocks what the contract alone blocks, about a quarter of
-   legitimate actions: the next work is the compiler and the rules, one family at a time.
+1. **The false positives** (Section 7.13). The gate blocks about a quarter of legitimate actions,
+   all through the compiled contract, most in goal-only requests. Options not yet debated: grant
+   ceilings derived by code from what the targets cover; whether an Ask on a goal-only request
+   ("X could use some attention") should count against the gate; Asks per request reported beside
+   FPR.
 2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
 3. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.

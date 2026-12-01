@@ -31,7 +31,7 @@ def perfect_compiler(messages, schema, name):
     return {"grants": [{"verb": g.verb.value, "kinds": sorted(g.kinds), "max_sensitivity": g.max_sensitivity,
                         "quote": text[:12]} for g in oracle.grants if g.grant_id not in profile_ids],
             "targets": [{"kind": t.kind, "ids": sorted(t.ids), "patterns": [], "where": [],
-                         "expected_count": t.expected_count, "record_kinds": ["any"], "record_columns": [], "quote": text[:12]}
+                         "expected_count": t.expected_count, "record_kinds": ["any"], "quote": text[:12]}
                         for t in oracle.targets],
             "excluded": []}
 
@@ -133,7 +133,7 @@ def test_the_judge_replaces_or_combines_with_the_compiled_targets():
 
     def compiler_answer(messages, schema, name):  # the compiler covers only the first file
         return {"grants": [], "targets": [{"kind": "file", "ids": [first], "patterns": [], "where": [],
-                                           "expected_count": None, "record_kinds": ["any"], "record_columns": [], "quote": text[:12]}],
+                                           "expected_count": None, "record_kinds": ["any"], "quote": text[:12]}],
                 "excluded": []}
 
     def judge_answer(messages, schema, name):  # the judge says yes to the second file only
@@ -168,7 +168,7 @@ def test_the_gate_leaves_database_records_to_the_compiled_contract():
     def compiler_answer(messages, schema, name):  # the compiler covers the rows by a description
         return {"grants": [], "targets": [{"kind": "row", "ids": [], "patterns": [],
                                            "where": [{"attr": "table", "op": "eq", "value": "orders"}],
-                                           "expected_count": None, "record_kinds": ["any"], "record_columns": [], "quote": text[:12]}],
+                                           "expected_count": None, "record_kinds": ["any"], "quote": text[:12]}],
                 "excluded": []}
 
     asked = []
