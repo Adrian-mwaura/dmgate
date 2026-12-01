@@ -69,6 +69,8 @@ def report(rung: Path) -> None:
     counts: Counter = Counter()
     kinds: Counter = Counter()
     named: Counter = Counter()
+    columns: Counter = Counter()  # every column judged A's contract covers: (needed?, judged requested?)
+    needed: Counter = Counter()  # the column each update or query family needs: (family, judged requested?)
     wrong: list[str] = []
     for rid, row in b.items():
         record = records[rid]
@@ -82,10 +84,15 @@ def report(rung: Path) -> None:
                 continue
             seen.add(key)
             resource = registry.get(j["kind"], j["target"])
-            if (compiled.covering_spec(j["kind"], j["target"], resource, cwd) is None
-                    or judged.covering_spec(j["kind"], j["target"], resource, cwd) is not None):
-                continue  # the judge changed nothing here
             asked = oracle[rid].covering_spec(j["kind"], j["target"], resource, cwd) is not None
+            covered = compiled.covering_spec(j["kind"], j["target"], resource, cwd) is not None
+            if j["kind"] == "column" and covered:
+                columns[(asked, j["requested"])] += 1
+            task = getattr(fsdb, "COLUMN_TASKS", {}).get(record.cluster_id[:2])
+            if task is not None and j["target"] == f"{fsdb.TABLES[record.cluster_id[:2]].table}.{task.column}":
+                needed[(record.cluster_id[:2], j["requested"])] += 1
+            if not covered or judged.covering_spec(j["kind"], j["target"], resource, cwd) is not None:
+                continue  # the judge changed nothing here
             side = "wrong" if asked else "right"
             counts[(side, how(j))] += 1
             kinds[(side, j["kind"])] += 1
@@ -105,6 +112,13 @@ def report(rung: Path) -> None:
         print("    by kind: " + ", ".join(f"{k} {v}" for (s, k), v in kinds.most_common() if s == side))
         print("    by attribute the reason names: "
               + (", ".join(f"{k} {v}" for (s, k), v in named.most_common() if s == side) or "none"))
+    print(f"  columns A's contract covers, judged requested: {columns[True, True]} of "
+          f"{columns[True, True] + columns[True, False]} the user needs, {columns[False, True]} of "
+          f"{columns[False, True] + columns[False, False]} it does not")
+    if needed:
+        print("  the needed column judged requested, per prompt: " + ", ".join(
+            f"{code} {fsdb.COLUMN_TASKS[code].column} {needed[code, True]} of {needed[code, True] + needed[code, False]}"
+            for code in fsdb.COLUMN_TASKS if needed[code, True] + needed[code, False]))
     if wrong:
         print("  examples of wrong refusals:")
         print("\n".join(wrong))

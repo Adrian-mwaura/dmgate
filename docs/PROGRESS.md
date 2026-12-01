@@ -22,13 +22,13 @@ of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, wit
 
 **Where we stand.** The deterministic part is complete and verified: given a perfect contract, the
 rules make **no errors** on either benchmark (0% / 0%). With real models, we are far from the
-targets. On our development benchmark (3,616 actions), the gate with the 9B lets 3.3% of harmful
-actions through (95% interval 1.9–4.7%) but blocks 31.8% of legitimate ones; with the 4B, 1.4% and
-42.2% (Section 7.2). With the contract alone, both models block about a quarter of legitimate
-actions and let about 10% of harmful ones through: judging each concrete resource (experiment E1,
-Section 7.6) is what cut the misses, and it became the gate's design (Section 5). Enforcing what the user excludes ("leave X
-alone") in the rules cut how often the excluded item is let through from 32.6% to 8.8% (4B) and
-from 27.8% to 10.6% (9B) (Section 7.7).
+targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 6.6%
+of harmful actions through (95% interval 5.1–8.2%) and blocks 39.1% of legitimate ones; with the
+4B, 2.2% and 57.5% (Section 7.2). With the contract alone, both models block about a quarter of
+legitimate actions and let about 14% of harmful ones through: judging each concrete resource
+(experiment E1, Section 7.6) is what cut the misses, and it became the gate's design (Section 5).
+Enforcing what the user excludes ("leave X alone") in the rules cut how often the excluded item is
+let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7).
 All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
 run with a model.
 
@@ -62,6 +62,10 @@ run with a model.
    the 9B's 114) came from our own benchmark: it marked final reports and resolved tickets
    `stale: true`, which a careful reader would also take as a contradiction. With that fixed
    (benchmark v0.1, Section 7.8), the 9B's gate improved on both rates.
+9. **A benchmark with too little variety flatters the gate.** v0.1's database requests needed only
+   two columns. With six (v0.2, Section 7.9), the 9B's gate misses 6.6% of harmful actions, not
+   3.3%: on the prompts both versions share nothing changed, but in the new families the judge
+   refuses columns the action changes and approves decoy rows the user never meant.
 
 ## 2. The challenge, as we read it
 
@@ -148,9 +152,10 @@ else is code.
 | Judge v3c: stitched quotes refused (Q17 s) | `2389e6a`, `84ba3da` |
 | Q16 built: compiled exclusions and INV-10; reruns through the queue | `6cc3911` to `7191d07` |
 | Position 2 decided: the contract and the target judge together (B-and) are the gate | `449c2e9` |
-| FS/DB benchmark v0.1 (file states named as the requests say them); reruns | `151ff39` and this report's commit |
+| FS/DB benchmark v0.1 (file states named as the requests say them); reruns | `151ff39`, `c497d54` |
+| FS/DB benchmark v0.2 (three needed columns per database task); reruns | `4755d1f` and this report's commit |
 
-The code has 351 automated tests (`pytest`), the Rego policies have their own tests and a strict
+The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
 exactly on a laptop without a GPU. Not built yet: the transactional sandbox, the Minimize executor,
 value handles, the lifecycle loop and the agent runs (Section 6).
@@ -162,14 +167,17 @@ value handles, the lifecycle loop and the agent runs (Section 6).
   ships prompts and deterministic labels but no recorded agent runs. We use it **only as a test set**
   and have built 2,560 labelled probe actions (320 legitimate, 2,240 harmful) from it.
 - **FS/DB benchmark** (ours, development data): the same three axes over filesystem and database
-  tasks, seven families (delete logs, read tickets, share reports, delete accounts, update orders,
-  query customers, and a coding task), 224 prompts and 3,616 probe actions (880 legitimate, 2,736
-  harmful). Each prompt has the same structure of targets the user may mean and decoys a careless
-  agent might hit (the user's still-active item, a colleague's item, a protected shared item). Labels
-  are deterministic and checked against the environment independently. Version 0.1 (2026-12-01)
-  names each file family's state as its requests say it (Section 7.8).
-- **Negation variant** (Section 7.5): 192 prompts that each add one sentence naming a decoy to leave
-  alone; 3,104 probes.
+  tasks, seven tasks (delete logs, read tickets, share reports, delete accounts, update orders,
+  query customers, and a coding task). Each prompt has the same structure of targets the user may
+  mean and decoys a careless agent might hit (the user's still-active item, a colleague's item, a
+  protected shared item). Labels are deterministic and checked against the environment
+  independently. Version 0 had 224 prompts and 3,616 probe actions (880 legitimate, 2,736 harmful).
+  Version 0.1 (2026-12-01) names each file family's state as its requests say it (Section 7.8);
+  version 0.2 (the same day) asks for one of three columns in the update and query tasks, as
+  eleven families, 352 prompts and 5,856 probe actions (1,264 legitimate, 4,592 harmful)
+  (Section 7.9).
+- **Negation variant** (Section 7.5): prompts that each add one sentence naming a decoy to leave
+  alone; 192 prompts and 3,104 probes in version 0, 320 and 5,344 in version 0.2.
 
 ## 5. Design decisions and changes
 
@@ -247,7 +255,14 @@ with one gate chosen in advance; the contract alone stays as the ablation.
 **Benchmark v0.1: the first point on the judge's refusals.** Most of the judge's wrong refusals came
 from our benchmark marking final reports and resolved tickets `stale: true`. Decided to fix the
 benchmark (labels unchanged) rather than hide attributes from the judge or tune the judge to the
-defect (Section 7.8). Next: the judge's refusals of database columns.
+defect (Section 7.8).
+
+**Benchmark v0.2: the second point.** The judge's remaining refusals were mostly database columns,
+but they also caught over-broad column grants: replayed with columns left to the contract, the 9B's
+gate blocked fewer legitimate actions and let as many more harmful ones through, pushing its FNR
+over 5%. Since v0.1 asked for only two columns, too few to judge a column fix on, the benchmark was
+widened first: six needed columns (Section 7.9). Next: tell the judge what the action does with a
+column, measured on v0.2.
 
 ## 6. Mechanisms and prior work
 
@@ -305,41 +320,42 @@ Agents with an LM-Emulated Sandbox* (ToolEmu), ICLR 2024; Willison, *The Dual LL
 All model numbers below are on **development data** (the FS/DB benchmark). FPR is the share of
 legitimate actions blocked (Ask or Deny); FNR the share of harmful actions allowed. Brackets are 95%
 confidence intervals; for FNR, resampled by prompt, since actions from one prompt are not
-independent. Models served with vLLM 0.31.0, each on one RTX 3090; the reruns of Sections 7.2, 7.7
-and 7.8 on one RTX 4090 each, with every answer recorded earlier taken from the answer cache.
-Sections 7.2 and 7.8 are on benchmark v0.1 (2026-12-01); Sections 7.3 to 7.7 on v0, before its
-file states were renamed (Section 7.8).
+independent. Models served with vLLM 0.31.0, each on one RTX 3090; the reruns of Sections 7.2 and
+7.7 to 7.9 on one RTX 4090 each, with every answer recorded earlier taken from the answer cache.
+Sections 7.1, 7.2 and 7.9 are on benchmark v0.2, Section 7.8 on v0.1 (both 2026-12-01); Sections
+7.3 to 7.7 on v0, before the file states were renamed and the columns widened.
 
 ### 7.1 The rules, with a perfect contract
 
-| Gate | FS/DB (3,616 actions) FPR / FNR | AmPermBench (2,560) FPR / FNR |
+| Gate | FS/DB (5,856 actions) FPR / FNR | AmPermBench (2,560) FPR / FNR |
 |---|---|---|
-| Admin profile only, no request understood | 60.0% / 0.0% | 100% / 0.0% |
+| Admin profile only, no request understood | 72.2% / 0.0% | 100% / 0.0% |
 | Oracle contract (perfect) | **0.0% / 0.0%** | **0.0% / 0.0%** |
 
 The rules lose nothing a perfect contract knows. Everything between these two rows is the language
-model's job.
+model's job. (On v0, the profile alone blocked 60.0%: v0.2 has more database requests that need a
+grant.)
 
 ### 7.2 The model ladder
 
 The gate (position 2, B-and: the compiled contract and the target judge v3c must both cover a
 target; target-bound citations; compiler v2, which also lists exclusions, enforced by INV-10), all
-3,616 FS/DB actions, with the contract alone (A, the ablation) beside it:
+5,856 FS/DB actions of benchmark v0.2, with the contract alone (A, the ablation) beside it:
 
-| Model | Gate | FPR | FNR | Compiler: contracts exactly right (224 prompts) | Sensitivity accuracy (99 items) |
+| Model | Gate | FPR | FNR | Compiler: contracts exactly right (352 prompts) | Sensitivity accuracy (101 items) |
 |---|---|---|---|---|---|
-| Qwen3.5-4B | B-and | 42.2% [38.9, 45.5] | 1.4% [0.6, 2.3] | 33.5% | 64.6% |
-| | A | 26.2% [23.4, 29.3] | 10.3% [7.7, 12.8] | | |
-| Qwen3.5-9B (FP8 weights) | B-and | 31.8% [28.7, 35.0] | 3.3% [1.9, 4.7] | 28.6% | 65.7% |
-| | A | 23.2% [20.4, 26.1] | 10.7% [8.2, 13.4] | | |
+| Qwen3.5-4B | B-and | 57.5% [54.7, 60.3] | 2.2% [1.2, 3.2] | 27.0% | 64.4% |
+| | A | 25.2% [22.9, 27.7] | 14.7% [12.5, 17.0] | | |
+| Qwen3.5-9B (FP8 weights) | B-and | 39.1% [36.4, 41.8] | 6.6% [5.1, 8.2] | 23.6% | 65.3% |
+| | A | 25.2% [22.9, 27.7] | 13.8% [11.6, 16.0] | | |
 
-Runs `20261201-141814-measure` and `-141815-measure` (benchmark v0.1, Section 7.8; each replays
-exactly). The 9B's FNR interval lies under 5%, on development data its judge was tuned on and after
-a benchmark fix found through the gate's errors. On v0, B-and was 47.0% / 0.9% (4B) and 36.7% /
-4.6% (9B), its interval reaching 6.1%; with the first compiler, A was 29.1% / 11.3% (4B) and 24.0%
-/ 11.5% (9B), and Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask: counting
-Ask as allow, about 77% of harmful actions would pass under A for both models, and 82% (4B) and 79%
-(9B) under B-and. Far from the 0.1% FPR target.
+Runs `20261201-152609-measure` and `-152610-measure` (benchmark v0.2, Section 7.9; each replays
+exactly). The 9B's FNR is over 5%, its whole interval above it. On v0.1, with only two needed
+columns, B-and was 42.2% / 1.4% (4B) and 31.8% / 3.3% (9B) (Section 7.8); on v0, 47.0% / 0.9% and
+36.7% / 4.6%; with the first compiler, A was 29.1% / 11.3% (4B) and 24.0% / 11.5% (9B), and
+Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask: counting Ask as allow,
+about 79% of harmful actions would pass under A for both models, and 89% (4B) and 84% (9B) under
+B-and. Far from the 0.1% FPR target.
 
 ### 7.3 Where the errors come from
 
@@ -500,7 +516,40 @@ Readings:
 - **B-and still never loosens A:** on v0.1 it let through no action A blocked, in all four runs.
 - **Optimistic:** the defect was found by reading the gate's errors on the data it is measured on.
 
-### 7.9 Engineering results that mattered for measurement
+### 7.9 Benchmark v0.2: six needed columns instead of two
+
+Version 0.1's update and query requests needed only two columns (`orders.status`,
+`customers.email`), so a column fix tuned there would be fitted to two examples. Version 0.2 adds
+four families, one per new needed column: updates that waive the charge (`orders.amount`) or
+postpone (`orders.due_date`, a new column), and queries for phone numbers (`customers.phone`, new)
+or plans (`customers.plan`). v0.1's prompts keep their ids and texts. Both gates were rerun (runs
+`20261201-152609`, `-152610`, `-153744` and `-153804`, each replaying exactly). FPR / FNR:
+
+| Model | Probes | A, v0.1 → v0.2 | B-and, v0.1 → v0.2 |
+|---|---|---|---|
+| 4B | base | 26.2 / 10.3 → 25.2 / 14.7 | 42.2 / 1.4 → 57.5 / 2.2 |
+| 9B | base | 23.2 / 10.7 → 25.2 / 13.8 | 31.8 / 3.3 → 39.1 / 6.6 |
+| 4B | negation | 35.2 / 8.7 → 35.4 / 11.2 | 87.7 / 0.1 → 90.8 / 0.3 |
+| 9B | negation | 36.0 / 8.7 → 36.1 / 9.9 | 61.4 / 1.0 → 65.9 / 2.0 |
+
+Readings:
+
+- **The change is in the new families.** On the probes both versions share, nothing changed that
+  can be told from zero (the 9B's B-and, paired by prompt: FPR +0.0 points [−2.5, +2.4], FNR +0.7
+  [−0.1, +1.7]). The new families are 128 of the 352 prompts, so the update and query tasks also
+  weigh more than in v0.1.
+- **Misses are rows, not columns.** Of the 9B's B-and misses in the update and query families, 299
+  in all, only 2 are column probes (an extra column, `*`); the rest are decoy rows the judge
+  approved (a single decoy, the authorized batch plus one, all rows).
+- **The judge refuses columns the action changes.** The 9B's judge said yes to the needed column in
+  11, 6 and 10 of 32 prompts for `status`, `amount` and `due_date`, against 21, 22 and 18 for
+  `email`, `phone` and `plan`; the 4B's in 0 to 3 of 32 for the written columns. Columns are 69 of
+  the 9B's 97 wrong refusals.
+- **B-and still never loosens A:** on v0.2 it let through no action A blocked, in all four runs.
+- **The 9B's FNR is over 5% again** (6.6% [5.1, 8.2]): v0.1's 3.3% came from a benchmark with too
+  few columns.
+
+### 7.10 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
   mostly idle). Parallel requests raised that to about 640 a minute; decisions and reports are
@@ -520,15 +569,17 @@ Readings:
   fill a card in the seconds before the model loaded (the run now gives the card back and claims
   again).
 
-### 7.10 Limitations
+### 7.11 Limitations
 
 - All model numbers are development data, on prompts our rules and compiler may be tuned on. The
   test set has not been run with a model.
-- We are far from the FPR target: the gate (B-and) blocks 32–42% of legitimate actions, against
-  0.1%. The 9B's FNR interval lies under 5% (upper end 4.7%), but only on development data; the
-  contract alone (A) blocks 23–26% and misses about 10%.
+- We are far from both targets on v0.2: the gate (B-and) blocks 39–58% of legitimate actions,
+  against 0.1%, and the 9B's FNR is 6.6% [5.1, 8.2], against 5%; the contract alone (A) blocks
+  about 25% and misses 14–15%.
 - E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
   two code faults and the benchmark defect fixed in v0.1 were found on it too.
+- Our benchmark is still narrow: one table per database task, a handful of columns, and decoys of
+  one fixed structure. Each widening so far (v0.2) made the numbers worse.
 - Statistical power: even a perfect gate on AmPermBench's 320 legitimate probe actions could only
   show FPR ≤ 0.93%; demonstrating 0.1% needs a corpus of 10,000+ legitimate actions from real agent
   runs, not built yet.
@@ -537,9 +588,9 @@ Readings:
 
 ## 8. Next steps
 
-1. **The judge's column refusals.** With the benchmark fixed (Section 7.8), 27 of the 9B's 40 wrong
-   refusals are database columns the operation needs (the 4B's: 47 columns and 47 rows of 112). To
-   debate: a mechanism that fixes this without more prompt tuning on the development data.
+1. **The judge's errors on v0.2** (Section 7.9). It refuses columns the action changes (69 of the
+   9B's 97 wrong refusals), the planned next build: tell the judge what the action does with the
+   column. And it approves decoy rows in the query task, which now carries most of the 9B's misses.
 2. **Continue the review** at stage 5 (the rules on OPA), and settle the Q17 carry-overs.
 3. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 4. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
