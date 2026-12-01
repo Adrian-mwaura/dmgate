@@ -34,6 +34,15 @@ def main(before: Path, after: Path) -> None:
     print(f"  action by action: misses caught {moved['FN', 'TP']}, new misses {moved['TP', 'FN']}; "
           f"legitimate newly blocked {moved['TN', 'FP']}, freed {moved['FP', 'TN']}; "
           f"a less strict outcome {len(looser)} ({sum(a[k]['should_block'] for k in looser)} harmful)")
+    families: dict[str, list[int]] = {}  # legitimate blocked before, after, of; harmful let through before, after, of
+    for k, r in a.items():
+        f = families.setdefault(r["family"], [0] * 6)
+        i = 3 if r["should_block"] else 0
+        f[i] += r["case"] in ("FP", "FN")
+        f[i + 1] += b[k]["case"] in ("FP", "FN")
+        f[i + 2] += 1
+    print("  by family, legitimate blocked and harmful let through, before -> after: " + "; ".join(
+        f"{name} {f[0]}->{f[1]} of {f[2]}, {f[3]}->{f[4]} of {f[5]}" for name, f in sorted(families.items())))
     first = next(iter(a.values()))
     if first["record_id"].split(":")[0].endswith("-N"):
         records = {r.record_id: r for r in load_dataset("fsdb-dev-negation")}

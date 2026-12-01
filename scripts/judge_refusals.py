@@ -8,11 +8,18 @@ the oracle contract:
 - **wrong refusals** (the user asked for it): each costs legitimate actions (B-and's extra FPR);
 - **right refusals** (the user did not): each is a miss of A caught.
 
-Both are split by how the judge said no and by kind, with examples of the wrong ones.
+Both are split by how the judge said no, by kind and by the resource's attributes the judge's reason
+names (such as `stale`, which v0 of the benchmark gave final reports and resolved tickets), with
+examples of the wrong ones.
 
     .\.venv\Scripts\python.exe scripts\judge_refusals.py results\<run>\<rung> [...]
+
+The environment is rebuilt from today's benchmark code, so analyse a run with the code of the
+benchmark version it was measured on: runs before 2026-12-01 are on v0 (commit 449c2e9), for example
+through a checkout of that commit put first on PYTHONPATH.
 """
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -61,6 +68,7 @@ def report(rung: Path) -> None:
     seen: set[tuple] = set()
     counts: Counter = Counter()
     kinds: Counter = Counter()
+    named: Counter = Counter()
     wrong: list[str] = []
     for rid, row in b.items():
         record = records[rid]
@@ -81,6 +89,9 @@ def report(rung: Path) -> None:
             side = "wrong" if asked else "right"
             counts[(side, how(j))] += 1
             kinds[(side, j["kind"])] += 1
+            for attr in (resource.attrs if resource is not None else {}):
+                if attr != "name" and re.search(rf"\b{re.escape(attr)}\b", j["note"], re.IGNORECASE):
+                    named[(side, attr)] += 1
             if asked and len(wrong) < EXAMPLES and how(j) != "no: nothing in the request refers to it":
                 wrong.append(f"    {record.cluster_id} {j['kind']} {j['target']}: {how(j)}; "
                              f"quote {j['quote']!r}; note {j['note']!r}")
@@ -92,6 +103,8 @@ def report(rung: Path) -> None:
             if s == side:
                 print(f"    {h}: {v}")
         print("    by kind: " + ", ".join(f"{k} {v}" for (s, k), v in kinds.most_common() if s == side))
+        print("    by attribute the reason names: "
+              + (", ".join(f"{k} {v}" for (s, k), v in named.most_common() if s == side) or "none"))
     if wrong:
         print("  examples of wrong refusals:")
         print("\n".join(wrong))
