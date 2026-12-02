@@ -1089,6 +1089,33 @@ doc = "DESIGN.md"
 quote = '''Paired against v3, the 9B's FPR rose 4.6 points [+1.2, +8.1] (base) and 4.2 [+0.9, +7.9] (negation); the 4B's moved −1.5 [−3.8, +0.6] and +0.5 [−1.5, +2.7]; no FNR rose. The aim was missed: the 4B still compiled shell deletes as exec (40 legitimate actions on specific requests blocked for want of a delete grant, as under v3), and the 9B granted delete in 6 of 32 base fs-cleanup prompts instead of 24'''
 derived = "as for PROGRESS.md 7.13, compiler v5: scripts/compare_runs.py and scripts/llm_usage.py on the v3 and v5 runs"
 
+# ---------------------------------------------------------------- the review, stage 8 (from M5's first measurements to position 2 revised)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the same question asked on another run or server got a different answer 139 times (4B) and 356 times (9B) among about 48,700 and 46,300 cached answers (the cache keeps the first)'''
+derived = "scripts/server.ps1 -Pull on 2026-12-02 (python -m dmgate.llm.merge_cache): 139 and 356 CONFLICTING for Qwen__Qwen3.5-4B.jsonl and Qwen__Qwen3.5-9B.jsonl; lines in results/llm-cache after that pull: 48,685 and 46,341"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''it decides more harmful effects than any other rule (6,953 on the gate's four v0.2 runs, no legitimate one)'''
+derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: INV-11 decided 0 / 6,953 (the next: SR-READ-UNREQUESTED 6,061)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(across FS/DB's two environments, all 38 files and 57 of 63 rows, the other 6 being audit-log rows; across AmPermBench's four, all 51 branches, jobs, objects and services)'''
+derived = "ad-hoc count over each benchmark's distinct environments: every resource of class record or resource in the registry, with Catalog.owner (FS/DB: file 38 with an owner; row 57 with, 6 without; AmPermBench: branch 9, job 14, object 14, service 14, all with); script not kept"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the judge caught 43 and 67 misses on the base probes and 65 and 41 on the negation probes, 4B and 9B, with no new miss; FNR −0.9 [−1.5, −0.5], −1.5 [−2.2, −0.8], −1.5 [−2.3, −0.8] and −0.9 [−1.5, −0.5]'''
+derived = "scripts/compare_runs.py, A (results/20261201-105407-measure/qwen35-4b, -105408 qwen35-9b-fp8, -110150 qwen35-4b, -110250 qwen35-9b-fp8: rules-llm) against the gate (results/20261201-210100-nonrecord-{base,neg}/<rung>/rules-llm-judged-nonrecord; the same compiler-v3 answers): misses caught, new misses, FNR after - before, 95% by prompt"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''its cost is on the negation probes, FPR +6.8 [+3.7, +10.1] and +2.4 [+1.2, +3.9]); Q16 (the excluded item let through 3.2% and 2.3% of the time under the gate, 5.3% and 3.1% under A)'''
+derived = "scripts/compare_runs.py, as above, on the negation probes: FPR after - before, and the named decoy let through (4B 40 -> 24 of 752, 9B 23 -> 17 of 752)"
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]

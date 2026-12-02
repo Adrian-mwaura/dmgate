@@ -265,8 +265,9 @@ can lower, at least Ask (Q16). Q16 is built (2026-11-30, Section 7.7). Q15 is cl
 concrete resource when an action touches it (position 2, below) is describe-and-confirm asked per
 action, and also covers resources created after the request.
 
-**Chronological review (Q17).** Every stage of the project is being walked through again in build
-order, re-examining each decision with today's evidence. Stages 1–7 are done. Stage 5 (the rules on
+**Chronological review (Q17).** Every stage of the project was walked through again in build
+order, re-examining each decision with today's evidence; the walk-through is complete (stages 1–8),
+and its carry-overs are settled next. Stage 5 (the rules on
 OPA) found the layers sound but much of the policy untested by data: 5 of 11 invariants and 7 of 26
 soft rows never fire on any probe of either benchmark, citations turned 2 legitimate actions to Allow
 for about 3,800 questions a run, and the residual-risk flag was never measured. Stage 6 (the SQL
@@ -280,7 +281,11 @@ that the words ask for the verb: verbs the request did not ask for (most often e
 leaves out (delete, egress to a named host) or caps too low decide 123 of 294 (4B) and 70 of 326 (9B)
 false positives on their own; accepting quotes the model shortens with "…", which grounding refuses,
 was replayed and rejected (Section 7.13). Every probe is a single turn, and the cost per action was
-never measured.
+never measured. Stage 8 (from the first model measurements to the judge's revision) found those
+decisions sound on development data, within three limits: no model has met the held-out benchmark;
+every number is one run of two models from one family; and holding other people's items at Ask
+(INV-11), which decides more harmful actions than any other rule, works only where the platform
+records owners, as both benchmarks do for nearly every item.
 Carry-overs include:
 the probes do not follow AmPermBench's protocol (it scores an agent session's first action, often a
 direct edit of a state file); 320 legitimate probe actions cannot show 0.1% FPR; only shell and SQL
@@ -856,11 +861,12 @@ FPR / FNR:
    shortens (replayed, rejected) and defining exec in the prompt (compiler v5, reverted).
 2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
-3. **Continue the review** at stage 8 (what followed M5's first measurements: Q3, E1 and the target
-   judge, Q16, INV-11), and settle the Q17 carry-overs, including stages 5 to 7's: probes for the
-   rules no probe exercises, whether citations earn their place, the never-measured residual-risk
-   flag, SQL beyond single-table statements, the snapshot's check-to-use gap, the benchmark's
-   narrowness, verbs granted without being asked, multi-turn probes, and the cost per action.
+3. **Settle the Q17 carry-overs** (the review's walk-through is complete), including stages 5 to
+   8's: probes for the rules no probe exercises, whether citations earn their place, the
+   never-measured residual-risk flag, SQL beyond single-table statements, the snapshot's
+   check-to-use gap, the benchmark's narrowness, verbs granted without being asked, multi-turn
+   probes, the cost per action, when to spend the held-out benchmark, run-to-run variance, and
+   INV-11 where owners are unknown.
 4. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 5. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
    gate in log-only mode, producing real action trajectories, then the first test-set numbers. They
