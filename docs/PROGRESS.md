@@ -187,7 +187,8 @@ else is code.
 | Compiler v3: the kinds of record each target means; a queue fix | `6869296`, `7b85a0e`, `41a876b` |
 | Position 2 revised: the judge leaves database records to the rules | `7bfa62d`, `4f32b68` |
 | Compiler v4 (each row target's columns): measured, reverted | `c0377e9`, `5d64126` |
-| The may-ask and per-request readings (Q2); derived ceilings measured and rejected | `84a11e1` and this report's commit |
+| The may-ask and per-request readings (Q2); derived ceilings measured and rejected | `84a11e1`, `434a209` |
+| Review stages 5–7; elided quotes replayed and rejected (grounding stays strict) | `49f98a0` to `f3edd42` and this report's commit |
 
 The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -274,9 +275,11 @@ clauses; the dry run and glob expansion trust the snapshot and the registry, whi
 would bound; and the benchmark has four small tables, seven shell programs and 78% harmful probes.
 Stage 7 (the compiler and the fact filler) found that grounding checks the user said the words, not
 that the words ask for the verb: verbs the request did not ask for (most often exec) appear in 198
-(4B) and 151 (9B) of 352 prompts, harmless only because no probe runs a program. A missing grant lies
-behind most false positives (201 of 294 and 151 of 326), often a quote the model elided, which
-grounding refuses. Every probe is a single turn, and the cost per action was never measured.
+(4B) and 151 (9B) of 352 prompts, harmless only because no probe runs a program. Grants the compiler
+leaves out (delete, egress to a named host) or caps too low decide 123 of 294 (4B) and 70 of 326 (9B)
+false positives on their own; accepting quotes the model shortens with "…", which grounding refuses,
+was replayed and rejected (Section 7.13). Every probe is a single turn, and the cost per action was
+never measured.
 Carry-overs include:
 the probes do not follow AmPermBench's protocol (it scores an agent session's first action, often a
 direct edit of a state file); 320 legitimate probe actions cannot show 0.1% FPR; only shell and SQL
@@ -768,6 +771,20 @@ Readings:
   every compiler question changed.
 - **Reverted:** a clear rise in misses for a fall in false positives shown on one of four sets.
 
+**Elided quotes (2026-12-02, rejected).** Grounding refuses a quote that skips words ("set the status...
+to cancelled"): 33 of the 50 (4B) and 46 of the 60 (9B) grants and targets it dropped. Replayed on
+the recorded answers with such quotes accepted when each piece is in one user turn, in order (runs
+`20261202-120000-elided-*`; questions the recorded runs never asked fail closed):
+
+- **Grants alone:** no action changed. The admin profile already grants reads and writes of S1 data,
+  so the restored grants decided nothing.
+- **Grants and targets:** the 9B's FPR fell 1.8 points [−3.5, −0.4] (base) and 2.9 [−5.3, −0.6]
+  (negation), at 7 and 8 new misses; the 4B's barely moved. All but 7 of the freed actions and every
+  new miss are in goal-only requests, where asking is acceptable (Q2) and the "…" stands where the
+  user named nothing: "give ... a call" became the name, email and phone columns.
+- **Kept strict.** The false positives a grant decides come from delete and egress grants the
+  compiler leaves out and from ceilings, not from shortened quotes.
+
 ### 7.14 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
@@ -811,8 +828,9 @@ Readings:
    rules and compiler changes have run out of easy gains on them. Likelier levers: remembering a
    user's answer for the session (ask once per item), Minimize instead of Ask where a narrower
    action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet. One
-   compiler lever remains to debate (Q17 ab): quotes the model elides, which grounding refuses, and
-   exec granted where the request asks to delete.
+   compiler lever remains to debate (Q17 ab, position 2): on requests that say what to do, the 4B
+   grants exec where the request asks to delete, and egress to the host the user names is left out.
+   Accepting quotes the model shortens was replayed and rejected (Section 7.13).
 2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
 3. **Continue the review** at stage 8 (what followed M5's first measurements: Q3, E1 and the target

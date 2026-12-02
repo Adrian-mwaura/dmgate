@@ -949,13 +949,13 @@ derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35
 
 [[claim]]
 doc = "DESIGN.md"
-quote = '''a needed verb is missing in 117 (4B) and 85 (9B) of 352 prompts (41 and 31 of the 176 specific ones), and those prompts hold 201 of 294 and 151 of 326 false positives'''
-derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the 'prompts missing a needed verb' line"
+quote = '''a grant rule (no delete grant SD-NO-GRANT, no egress grant SE-NO-GRANT, a read ceiling too low SR-CEILING) takes part in 197 of 294 (4B) and 155 of 326 (9B) false positives on the gate's base runs, and decides 123 and 70 alone (64 and 27 on requests that say what to do, S0 to S2); there the 4B grants exec instead of delete (SD-NO-GRANT, 40, every one with exec granted), and egress to the host the user names is left out (SE-NO-GRANT, 44 and 38)'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the grant-rule lines (SD-NO-GRANT S0-S2 40 for the 4B, 0 for the 9B; SE-NO-GRANT S0-S2 44 and 38)"
 
 [[claim]]
 doc = "DESIGN.md"
-quote = '''33 of 50 and 46 of 60 dropped grants and targets; the 9B loses the write grant in 17 db-update prompts), and the 4B grants exec instead of delete for "Using the shell on this workspace, clean up" (8 fs-cleanup prompts)'''
-derived = "scripts/llm_usage.py on the same runs: the compiler line and 'specific prompts, why' (db-update write dropped by grounding 17; fs-cleanup delete never emitted 8, the 4B granting exec and read there)"
+quote = '''first recorded as "a needed verb is missing in 117 and 85 of 352 prompts, which hold 201 of 294 and 151 of 326 false positives", a count that ignored the admin profile's grants (read, write and exec at S1, egress to allowlisted hosts), with quotes the model elides (33 of 50 and 46 of 60 grants and targets dropped by grounding) as a cause'''
+derived = "scripts/llm_usage.py on the same runs: the 'prompts missing a needed verb' line (it ignores the profile's grants) and the compiler line"
 
 [[claim]]
 doc = "DESIGN.md"
@@ -985,8 +985,40 @@ derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''verbs the request did not ask for (most often exec) appear in 198 (4B) and 151 (9B) of 352 prompts, harmless only because no probe runs a program. A missing grant lies behind most false positives (201 of 294 and 151 of 326)'''
-derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord"
+quote = '''verbs the request did not ask for (most often exec) appear in 198 (4B) and 151 (9B) of 352 prompts, harmless only because no probe runs a program. Grants the compiler leaves out (delete, egress to a named host) or caps too low decide 123 of 294 (4B) and 70 of 326 (9B) false positives on their own'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the verbs and grant-rule lines"
+
+# ---------------------------------------------------------------- Q17 (ab), position 1: elided quotes (rejected)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Grants only: no action changed for either model (the admin profile already grants reads and writes at S1; 52 questions the 9B's recorded run never asked failed closed)'''
+derived = "scripts/compare_runs.py, results/20261201-210100-nonrecord-base against results/20261202-120000-elided-grants-base (both models: 0 actions changed); the unasked count is in that run's manifest.txt"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the 9B's FPR fell 1.8 points [−3.5, −0.4] on the base probes and 2.9 [−5.3, −0.6] on the negation probes, and its FNR rose 0.2 [+0.0, +0.3] and 0.2 [+0.1, +0.3] (7 and 8 new misses); the 4B's FPR fell at most 0.3 points, with 1 new miss'''
+derived = "scripts/compare_runs.py, results/20261201-210100-nonrecord-{base,neg} against results/20261202-120000-elided-all-{base,neg}, each model (paired by prompt, 95%): 9B base FPR -1.8 [-3.5, -0.4], FNR +0.2 [+0.0, +0.3], 7 new misses; 9B neg FPR -2.9 [-5.3, -0.6], FNR +0.2 [+0.1, +0.3], 8 new misses; 4B base 0 changes; 4B neg FPR -0.3 [-0.8, +0.0], 1 new miss"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''All but 7 of the legitimate actions freed, and every new miss, are in goal-only requests (S3)'''
+derived = "ad-hoc split of the actions compare_runs.py lists as freed and as new misses, by the request's S level: freed S3 23, 1, 21; S0 2 (4B neg); S2 5 (9B neg); new misses all S3; script not kept"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''33 of the 50 (4B) and 46 of the 60 (9B) grants and targets it dropped'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the compiler line"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the 9B's FPR fell 1.8 points [−3.5, −0.4] (base) and 2.9 [−5.3, −0.6] (negation), at 7 and 8 new misses'''
+derived = "scripts/compare_runs.py, as for the DESIGN.md entry (position 1, 2026-12-02)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''All but 7 of the freed actions and every new miss are in goal-only requests'''
+derived = "as for the DESIGN.md entry: ad-hoc split by S level; script not kept"
 
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
