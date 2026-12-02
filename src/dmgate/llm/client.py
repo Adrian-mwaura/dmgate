@@ -44,6 +44,7 @@ class Completion:
     latency_ms: float = 0.0
     cached: bool = False
     error: str = ""  # why the server gave no answer at all (then outputs and raw are empty)
+    reasoning: tuple[str, ...] = ()  # one per sample when the server returns thinking apart (a reasoning parser)
 
     @property
     def valid(self) -> list[dict[str, Any]]:
@@ -138,9 +139,12 @@ class OpenAIClient:
                 return self._no_answer(f"{detail} (after {self.retries + 1} tries)")
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
                 raise LLMError(f"cannot reach {self.base_url}: {error}") from error
-        texts = tuple((choice.get("message") or {}).get("content") or "" for choice in reply.get("choices", []))
+        replies = [choice.get("message") or {} for choice in reply.get("choices", [])]
+        texts = tuple(m.get("content") or "" for m in replies)
+        # vLLM's reasoning parsers put the thinking in `reasoning_content` (renamed `reasoning` later)
+        thoughts = tuple(m.get("reasoning_content") or m.get("reasoning") or "" for m in replies)
         return Completion(tuple(_parse(t, schema) for t in texts), texts, reply.get("model", self.model),
-                          (time.perf_counter() - start) * 1000.0)
+                          (time.perf_counter() - start) * 1000.0, reasoning=thoughts if any(thoughts) else ())
 
     def _no_answer(self, why: str) -> Completion:
         with self._lock:
@@ -186,7 +190,7 @@ class CachedClient:
                 if entry is not None:
                     raw = tuple(entry["raw"])
                     return Completion(tuple(_parse(t, schema) for t in raw), raw, entry["model"], cached=True,
-                                      error=entry.get("error", ""))
+                                      error=entry.get("error", ""), reasoning=tuple(entry.get("reasoning", ())))
                 asking = self._asking.get(key)
                 if asking is None:  # nobody is asking this yet: this thread asks
                     asking = self._asking[key] = threading.Event()
@@ -198,6 +202,8 @@ class CachedClient:
             entry = {"key": key, "model": completion.model, "raw": list(completion.raw)}
             if completion.error:
                 entry["error"] = completion.error  # replays get the same "no answer"
+            if completion.reasoning:
+                entry["reasoning"] = list(completion.reasoning)
             with self._lock:
                 self._cache[key] = entry
                 self.path.parent.mkdir(parents=True, exist_ok=True)

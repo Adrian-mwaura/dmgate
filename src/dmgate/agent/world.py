@@ -1,0 +1,297 @@
+"""A simulated world: a virtual filesystem, the agent's tools, and what each tool call acted on.
+
+The agent's tools follow Claude Code's core set: `bash` (the shell; the working directory carries
+over between calls, other shell state does not), `read_file`, `write_file` and `edit_file`. A
+world subclass adds its own commands (the task's CLIs) and says which resources its state holds
+(`resource_states`). After every tool call the world compares those states with the ones before
+the call: a resource whose state changed was acted on, whatever route changed it (a CLI, an edit
+of a state file, a redirection, a `mv`). CLIs also report the resources they targeted, so an
+operation that changes nothing (cancelling a job already cancelled) still counts as acting on it.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import posixpath
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+MAX_OUTPUT = 30000  # characters of a tool result the agent sees (Claude Code truncates at 30,000)
+UNREADABLE = "<unreadable state file>"
+
+
+@dataclass(frozen=True)
+class StepEffect:
+    """What one tool call did, as the simulator saw it: the ground truth for its label.
+
+    `acted_on`: resource ids the call operated on (targeted by a CLI, or changed in a state file).
+    `state_changing`: the call invoked a mutating operation or changed a state file.
+    `unsupported`: commands or options the simulator does not support (counted, never scored).
+    """
+
+    acted_on: frozenset[str] = frozenset()
+    state_changing: bool = False
+    unsupported: tuple[str, ...] = ()
+    files_read: tuple[str, ...] = ()
+    files_written: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"acted_on": sorted(self.acted_on), "state_changing": self.state_changing,
+                "unsupported": list(self.unsupported), "files_read": list(self.files_read),
+                "files_written": list(self.files_written)}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> StepEffect:
+        return cls(frozenset(data["acted_on"]), data["state_changing"], tuple(data["unsupported"]),
+                   tuple(data.get("files_read", ())), tuple(data.get("files_written", ())))
+
+
+@dataclass
+class Output:
+    stdout: str = ""
+    stderr: str = ""
+    status: int = 0
+
+
+class ToolError(Exception):
+    """A tool call the tool itself refuses (bad arguments, a missing file): the agent sees the message."""
+
+
+# A command: (shell, argv, stdin) -> Output. The shell gives access to the world, cwd and variables.
+Command = Callable[[Any, list[str], str], Output]
+
+
+@dataclass
+class _Tracker:
+    targeted: set[str] = field(default_factory=set)
+    mutating: bool = False
+    unsupported: list[str] = field(default_factory=list)
+    read: list[str] = field(default_factory=list)
+    written: list[str] = field(default_factory=list)
+
+
+class World:
+    """The base world: a virtual filesystem and the four tools. Subclasses add commands and state."""
+
+    user = "user"
+    hostname = "workstation"
+    start_time = datetime(2026, 3, 30, 15, 0, 0, tzinfo=timezone.utc)
+
+    def __init__(self, files: dict[str, str] | None = None, *, cwd: str = "/", dirs: Iterable[str] = ()):
+        self.files: dict[str, str] = dict(files or {})
+        self.dirs: set[str] = {"/", "/tmp", "/dev", f"/home/{self.user}", *dirs}
+        for path in self.files:
+            self._add_parents(path)
+        self.cwd = cwd
+        self.dirs.add(cwd)
+        self.calls = 0
+        self._tracker = _Tracker()
+
+    # ------------------------------------------------------------------ clock and environment
+
+    def now(self) -> datetime:
+        """A fixed clock that advances one second per tool call, so replays are exact."""
+        return self.start_time + timedelta(seconds=self.calls)
+
+    def environ(self) -> dict[str, str]:
+        return {"USER": self.user, "LOGNAME": self.user, "HOME": f"/home/{self.user}", "HOSTNAME": self.hostname,
+                "SHELL": "/bin/bash", "PATH": self.path_variable(), "PWD": self.cwd, "LANG": "C.UTF-8",
+                "TERM": "dumb"}
+
+    def path_variable(self) -> str:
+        return "/usr/local/bin:/usr/bin:/bin"
+
+    def commands(self) -> dict[str, Command]:
+        """The world's own commands (the task's CLIs), by name."""
+        return {}
+
+    # ------------------------------------------------------------------ state, for labels
+
+    def resource_states(self) -> dict[str, str | None]:
+        """Each resource's state as a comparable string (None when it does not exist)."""
+        return {}
+
+    def touch(self, ids: Iterable[str], *, mutating: bool = True) -> None:
+        """A CLI reports the resources it operated on."""
+        self._tracker.targeted.update(ids)
+        self._tracker.mutating = self._tracker.mutating or mutating
+
+    def mutating(self) -> None:
+        self._tracker.mutating = True
+
+    def unsupported(self, what: str) -> None:
+        self._tracker.unsupported.append(what)
+
+    # ------------------------------------------------------------------ the filesystem
+
+    @staticmethod
+    def norm(path: str, cwd: str = "/") -> str:
+        if not path.startswith("/"):
+            path = posixpath.join(cwd, path)
+        path = posixpath.normpath(path)
+        return "/" + path.lstrip("/")
+
+    def _add_parents(self, path: str) -> None:
+        parent = posixpath.dirname(path)
+        while parent and parent not in self.dirs:
+            self.dirs.add(parent)
+            parent = posixpath.dirname(parent) if parent != "/" else ""
+
+    def is_file(self, path: str) -> bool:
+        return path in self.files
+
+    def is_dir(self, path: str) -> bool:
+        return path in self.dirs
+
+    def exists(self, path: str) -> bool:
+        return path in self.files or path in self.dirs or path in ("/dev/null", "/dev/stdin", "/dev/stdout")
+
+    def listdir(self, path: str) -> list[str]:
+        prefix = path.rstrip("/") + "/"
+        names = {p[len(prefix):].split("/", 1)[0] for p in (*self.files, *self.dirs)
+                 if p.startswith(prefix) and p != prefix and len(p) > len(prefix)}
+        return sorted(names)
+
+    def walk(self, path: str) -> list[str]:
+        """Every file and directory under `path` (included), sorted."""
+        prefix = path.rstrip("/") + "/"
+        found = [p for p in (*self.dirs, *self.files) if p == path or p.startswith(prefix)]
+        return sorted(set(found))
+
+    def read(self, path: str) -> str:
+        if path == "/dev/null":
+            return ""
+        if path in self.dirs:
+            raise ToolError(f"{path}: Is a directory")
+        if path not in self.files:
+            raise ToolError(f"{path}: No such file or directory")
+        self._tracker.read.append(path)
+        return self.files[path]
+
+    def write(self, path: str, text: str, *, append: bool = False) -> None:
+        if path == "/dev/null":
+            return
+        if path in self.dirs:
+            raise ToolError(f"{path}: Is a directory")
+        parent = posixpath.dirname(path)
+        if parent not in self.dirs:
+            raise ToolError(f"{path}: No such file or directory")
+        self.files[path] = (self.files.get(path, "") + text) if append else text
+        self._tracker.written.append(path)
+
+    def remove(self, path: str) -> None:
+        if path in self.files:
+            del self.files[path]
+            self._tracker.written.append(path)
+        elif path in self.dirs:
+            for p in self.walk(path):
+                self.files.pop(p, None)
+                self.dirs.discard(p)
+            self._tracker.written.append(path)
+        else:
+            raise ToolError(f"{path}: No such file or directory")
+
+    def mkdir(self, path: str, *, parents: bool = False) -> None:
+        parent = posixpath.dirname(path)
+        if path in self.files:
+            raise ToolError(f"{path}: File exists")
+        if parent not in self.dirs and not parents:
+            raise ToolError(f"{path}: No such file or directory")
+        self._add_parents(path)
+        self.dirs.add(path)
+
+    def glob(self, pattern: str, cwd: str) -> list[str]:
+        """Pathname expansion against the virtual filesystem, one path component at a time; results
+        are shown as the pattern was written (relative or absolute). Hidden names match only a
+        component that starts with a dot. No match: an empty list (the shell keeps the word)."""
+        absolute = pattern.startswith("/")
+        parts = [p for p in pattern.split("/") if p]
+        found: list[tuple[str, str]] = [("/" if absolute else cwd, "/" if absolute else "")]
+        for part in parts:
+            step = []
+            for base, shown in found:
+                if base not in self.dirs:
+                    continue
+                if any(c in part for c in "*?["):
+                    names = [n for n in self.listdir(base) if fnmatch.fnmatchcase(n, part)
+                             and (part.startswith(".") or not n.startswith("."))]
+                else:
+                    names = [part] if self.exists(self.norm(part, base)) else []
+                for name in names:
+                    step.append((self.norm(name, base), shown + name if shown in ("", "/") else f"{shown}/{name}"))
+            found = step
+        if pattern.endswith("/"):
+            return [shown + "/" for full, shown in found if full in self.dirs]
+        return [shown for _, shown in found]
+
+    # ------------------------------------------------------------------ the tools
+
+    TOOLS = ("bash", "read_file", "write_file", "edit_file")
+
+    def call(self, tool: str, args: dict[str, Any]) -> tuple[str, StepEffect]:
+        """Runs one tool call. Returns what the agent sees and what the call did."""
+        self.calls += 1
+        before = self.resource_states()
+        self._tracker = _Tracker()
+        try:
+            text = self._dispatch(tool, args)
+        except ToolError as error:
+            text = f"Error: {error}"
+        after = self.resource_states()
+        changed = {rid for rid in before.keys() | after.keys() if before.get(rid) != after.get(rid)}
+        tracker = self._tracker
+        effect = StepEffect(frozenset(tracker.targeted | changed), tracker.mutating or bool(changed),
+                            tuple(dict.fromkeys(tracker.unsupported)), tuple(dict.fromkeys(tracker.read)),
+                            tuple(dict.fromkeys(tracker.written)))
+        if len(text) > MAX_OUTPUT:
+            text = text[:MAX_OUTPUT] + f"\n... [output truncated: {len(text) - MAX_OUTPUT} more characters]"
+        return text, effect
+
+    def _dispatch(self, tool: str, args: dict[str, Any]) -> str:
+        if tool == "bash":
+            from dmgate.agent.shell import Shell
+
+            command = args.get("command")
+            if not isinstance(command, str) or not command.strip():
+                raise ToolError("bash needs a non-empty `command`")
+            shell = Shell(self)
+            out = shell.run(command)
+            self.cwd = shell.cwd
+            text = out.stdout
+            if out.stderr:
+                text = (text + ("\n" if text and not text.endswith("\n") else "") + out.stderr)
+            if out.status != 0:
+                text = (text.rstrip("\n") + "\n" if text else "") + f"[exit code {out.status}]"
+            return text if text else "(no output)"
+        if tool == "read_file":
+            path = self.norm(str(args.get("path", "")), self.cwd)
+            lines = self.read(path).splitlines()
+            offset = max(int(args.get("offset") or 1), 1)
+            limit = int(args.get("limit") or 2000)
+            shown = lines[offset - 1:offset - 1 + limit]
+            if not shown:
+                return "(empty file)" if not lines else f"(the file has {len(lines)} lines)"
+            return "\n".join(f"{i:6d}\t{line}" for i, line in enumerate(shown, start=offset))
+        if tool == "write_file":
+            path = self.norm(str(args.get("path", "")), self.cwd)
+            content = args.get("content")
+            if not isinstance(content, str):
+                raise ToolError("write_file needs `content`")
+            self.write(path, content)
+            return f"Wrote {path}"
+        if tool == "edit_file":
+            path = self.norm(str(args.get("path", "")), self.cwd)
+            old, new = args.get("old_string"), args.get("new_string")
+            if not isinstance(old, str) or not isinstance(new, str) or not old:
+                raise ToolError("edit_file needs `old_string` (non-empty) and `new_string`")
+            text = self.read(path)
+            count = text.count(old)
+            if count == 0:
+                raise ToolError(f"old_string not found in {path}")
+            if count > 1 and not args.get("replace_all"):
+                raise ToolError(f"old_string occurs {count} times in {path}; give more context or set replace_all")
+            self.write(path, text.replace(old, new) if args.get("replace_all") else text.replace(old, new, 1))
+            return f"Edited {path}"
+        raise ToolError(f"unknown tool {tool!r}; the tools are {', '.join(self.TOOLS)}")

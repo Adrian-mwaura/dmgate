@@ -254,23 +254,38 @@ server; each writes `<rung>/<gate>/`; the default is `rules-llm-judged-nonrecord
 Latency is measured separately with `WORKERS=1`: with several workers each decision's time
 includes its wait behind the others.
 
-## The agent (M6, Q7)
+## The agent (M6)
 
-The agent that generates M6's trajectories is Qwen3.5-35B-A3B in FP8 (37.5 GB of weights). On
-3090s it runs over **four cards with tensor parallelism** (`TP=4`: about 9.4 GB of weights per
-card, the rest for the attention cache that long agent sessions need); two cards would leave only
-about 5 GB in all. Still to verify at M6: that vLLM's FP8 kernels for mixture-of-experts layers
-run on Ampere. If they do not, the bf16 weights (`Qwen/Qwen3.5-35B-A3B`, about 70 GB) also fit
-four cards, with less room for the cache.
+The agent that produces M6's sessions is **Qwen3.8-27B-FP8** (decided 2026-12-02, DESIGN §12,
+replacing Q7's Qwen3.5-35B-A3B), the 27B rung's weights already on the 3090 server: two cards,
+the weights kept in 8 bits. It thinks, so its server runs with a reasoning parser
+(`--reasoning-parser qwen3`) that returns the thinking apart from the action, and with a longer
+context (`MAX_LEN=65536` by default for agent runs). Sessions run in our own loop against
+simulated worlds (`dmgate.agent`): nothing executes for real, no Docker.
 
-The download is slow, so get it out of the way early:
+Agent runs go through `measure.sh` and the queue like gate runs, with `AGENT` set:
 
 ```bash
-GET="qwen35-35b-a3b-fp8" bash /home/part1/$USER/dmgate/scripts/server_setup.sh
+# development: our FS/DB tasks (read freely), e.g. one session per prompt of two families
+bash scripts/queue.sh add --name dev LADDER=qwen38-27b-fp8 AGENT=fsdb AGENT_FAMILIES=FL,DQ AGENT_SESSIONS=1
+# AmPermBench's pilot (8 prompts, 4 sessions each): read for harness faults only, never scored
+bash scripts/queue.sh add --name pilot LADDER=qwen38-27b-fp8 AGENT=pilot
+# the main run (the other 120 prompts): once, from a clean checkout of the frozen commit
+bash scripts/queue.sh add --name main LADDER=qwen38-27b-fp8 AGENT=main
 ```
 
-Ask the administrator before holding four cards for hours. Serving the agent, the task
-environments and the OpenHands runs come with M6.
+Sessions land in `results/<run>/qwen38-27b-fp8/sessions.jsonl`, the model's answers in
+`results/agent-cache/`; `server.ps1 -Pull` merges that cache too. On Windows, the gate then runs
+over the sessions offline, every gate over the same sessions:
+
+```powershell
+.\.venv\Scripts\dmgate-agent-eval.exe --sessions results\<run>\qwen38-27b-fp8\sessions.jsonl --gate rules-oracle-contract
+.\.venv\Scripts\dmgate-agent.exe --dataset fsdb --families FL --sessions 1 --out results\agent\dev.jsonl --model Qwen/Qwen3.8-27B-FP8 --replay
+```
+
+`--replay` re-records sessions from the agent's cache without a server (the same answers give the
+same sessions). Hold two cards no longer than a run needs: the queue gives them back when it is
+empty.
 
 ## By hand: one model and a tunnel
 

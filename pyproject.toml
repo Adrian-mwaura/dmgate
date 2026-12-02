@@ -20,6 +20,8 @@ dev = ["pytest>=8.2"]
 dmgate-eval = "dmgate.harness:main"
 dmgate-llm-eval = "dmgate.llm.evaluate:main"
 dmgate-claims = "dmgate.claims:main"
+dmgate-agent = "dmgate.agent.run:main"
+dmgate-agent-eval = "dmgate.agent.evaluate:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

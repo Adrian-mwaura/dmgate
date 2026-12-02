@@ -13,6 +13,11 @@
 #   DATASET=fsdb-dev-negation bash scripts/measure.sh  # another probe set (the LLM evaluation is skipped)
 #   GATES="rules-llm rules-llm-judged llm-judge" bash scripts/measure.sh  # E1: A, B and C
 #   DRY_RUN=1 SAMPLE=150 bash scripts/measure.sh     # no GPU: a stub server stands in for vLLM
+#
+# M6's agent sessions run the same way, instead of the measurement (the gate then runs offline):
+#   LADDER=qwen38-27b-fp8 AGENT=fsdb AGENT_FAMILIES=FL,DQ AGENT_SESSIONS=1 bash scripts/measure.sh
+#   LADDER=qwen38-27b-fp8 AGENT=pilot bash scripts/measure.sh   # AmPermBench's pilot (8 prompts)
+#   LADDER=qwen38-27b-fp8 AGENT=main bash scripts/measure.sh    # the main run: a clean checkout only
 set -uo pipefail
 
 # shellcheck source=server_env.sh
@@ -30,7 +35,13 @@ WORKERS="${WORKERS:-16}"          # questions in flight at once; vLLM batches th
 GPU_WAIT_MINUTES="${GPU_WAIT_MINUTES:-120}"
 STARTS="${STARTS:-10}"            # tries to start the model when its cards fill up meanwhile (another job)
 READY_MINUTES="${READY_MINUTES:-20}"
-MAX_LEN="${MAX_LEN:-16384}"
+AGENT="${AGENT:-}"                    # fsdb, pilot or main: record agent sessions (dmgate-agent) instead
+AGENT_FAMILIES="${AGENT_FAMILIES:-}"  # fsdb: family codes, e.g. FL,DQ (default all)
+AGENT_PROMPTS="${AGENT_PROMPTS:-}"    # only these prompt ids (comma-separated)
+AGENT_SESSIONS="${AGENT_SESSIONS:-4}" # sessions per prompt (M6 position 4c)
+REASONING_PARSER="${REASONING_PARSER:-qwen3}"  # the agent thinks; vLLM returns the thinking apart
+# The gate's prompts are a few thousand tokens; an agent session grows to tens of thousands.
+MAX_LEN="${MAX_LEN:-$([[ -n "$AGENT" ]] && echo 65536 || echo 16384)}"
 GPU_UTIL="${GPU_UTIL:-0.90}"
 
 rung() {  # name -> "served model id|weights directory|quantization|extra vLLM flags|cards"
@@ -73,6 +84,7 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
   echo "sample: ${SAMPLE:-all}"
   echo "tensor parallel: ${TP:-per rung}"
   echo "workers: $WORKERS"
+  [[ -n "$AGENT" ]] && echo "agent: $AGENT families=${AGENT_FAMILIES:-all} prompts=${AGENT_PROMPTS:-all} sessions=$AGENT_SESSIONS max_len=$MAX_LEN reasoning_parser=$REASONING_PARSER"
   echo "sampler: $([[ "$VLLM_USE_FLASHINFER_SAMPLER" == 0 ]] && echo 'vLLM native (FlashInfer off)' || echo FlashInfer)"
 } >"$OUT/manifest.txt"
 cat "$OUT/manifest.txt"
@@ -179,6 +191,7 @@ release_cache_lock() { exec 9>&-; }
 for name in $LADDER; do
   spec="$(rung "$name")" || { log "$name: unknown rung, skipped"; continue; }
   IFS='|' read -r model dir quant extra cards <<<"$spec"
+  [[ -n "$AGENT" ]] && extra="$extra --reasoning-parser $REASONING_PARSER"
   tp="${TP:-${cards:-1}}"
   dest="$OUT/$name"
   mkdir -p "$dest"
@@ -248,6 +261,27 @@ for name in $LADDER; do
   [[ "$DRY_RUN" == 1 ]] && export DMGATE_LLM_MODEL="dry-run/$model"  # keeps stub answers out of the real cache
   export DMGATE_LLM_EXTRA_BODY='{"chat_template_kwargs": {"enable_thinking": false}}'
 
+  if [[ -n "$AGENT" ]]; then  # M6: record sessions; every gate runs over them offline afterwards
+    export DMGATE_AGENT_BASE_URL="$DMGATE_LLM_BASE_URL" DMGATE_AGENT_MODEL="$DMGATE_LLM_MODEL" DMGATE_AGENT_API_KEY="$KEY"
+    agent_args=(--sessions "$AGENT_SESSIONS" --workers "$WORKERS" --context-tokens "$MAX_LEN" --out "$dest/sessions.jsonl")
+    case "$AGENT" in
+      fsdb) agent_args+=(--dataset fsdb ${AGENT_FAMILIES:+--families "$AGENT_FAMILIES"}) ;;
+      pilot | main) agent_args+=(--dataset ampermbench --slice "$AGENT") ;;
+      *) log "$name: AGENT=$AGENT is not fsdb, pilot or main"; stop_server; release_cache_lock; continue ;;
+    esac
+    [[ -n "$AGENT_PROMPTS" ]] && agent_args+=(--prompts "$AGENT_PROMPTS")
+    if "$PYTHON" -m dmgate.agent.run "${agent_args[@]}" >"$dest/agent.log" 2>&1; then
+      log "$name: agent sessions done ($(tail -n 1 "$dest/agent.log"))"
+    else
+      log "$name: agent FAILED (see $dest/agent.log)"
+    fi
+    n="$(grep -c "no answer recorded" "$dest/agent.log" 2>/dev/null || true)"
+    [[ "${n:-0}" -gt 0 ]] && log "$name: agent: $n requests got no answer from the server"
+    stop_server
+    release_cache_lock
+    continue
+  fi
+
   if [[ "$DATASET" != fsdb-dev-probes ]]; then
     log "$name: llm-eval skipped (it measures the base prompts)"
   elif "$PYTHON" -m dmgate.llm.evaluate --task compiler,sensitivity --workers "$WORKERS" --out "$dest/llm-eval" >"$dest/llm-eval.log" 2>&1; then
@@ -272,5 +306,6 @@ for name in $LADDER; do
 done
 
 echo "finished: $(date -Iseconds)" >>"$OUT/manifest.txt"
-tar -czf "$ROOT/results/$RUN.tar.gz" -C "$ROOT/results" "$RUN" $([[ -d "$ROOT/results/llm-cache" ]] && echo llm-cache)
+tar -czf "$ROOT/results/$RUN.tar.gz" -C "$ROOT/results" "$RUN" $([[ -d "$ROOT/results/llm-cache" ]] && echo llm-cache) \
+  $([[ -d "$ROOT/results/agent-cache" ]] && echo agent-cache)
 log "results: $ROOT/results/$RUN.tar.gz"

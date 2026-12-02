@@ -944,7 +944,10 @@ probes):
    then the first end-to-end test numbers; its protocol fixed before the runs, as for the held-out
    probes: the loop developed on our own FS/DB tasks, a pilot on 8 AmPermBench prompts left out of
    every number, then the other 120 run once. Remembering a user's answer per item is built as its
-   sessions need it. They will also show what INV-11 costs on real requests.
+   sessions need it. They will also show what INV-11 costs on real requests. The harness is built
+   (`dmgate.agent`): simulated worlds for AmPermBench's families and for FS/DB, the loop, session
+   records and M6's readings (`dmgate-agent`, `dmgate-agent-eval`). Next: development sessions on
+   FS/DB on the server, then the pilot.
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the

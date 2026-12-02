@@ -112,8 +112,10 @@ if ($Pull) {
         New-Item -ItemType Directory -Force $staging | Out-Null
         tar -xzf $tarball -C $staging
         if (-not (Test-Path (Join-Path $results $run))) { Move-Item (Join-Path $staging $run) $results }
-        if (Test-Path (Join-Path $staging "llm-cache")) {
-            & $python -m dmgate.llm.merge_cache (Join-Path $staging "llm-cache") --into (Join-Path $results "llm-cache")
+        foreach ($cache in @("llm-cache", "agent-cache")) {  # the gate's answers and the agent's
+            if (Test-Path (Join-Path $staging $cache)) {
+                & $python -m dmgate.llm.merge_cache (Join-Path $staging $cache) --into (Join-Path $results $cache)
+            }
         }
         Remove-Item -Recurse -Force $staging
         Write-Host "unpacked $run into $results"

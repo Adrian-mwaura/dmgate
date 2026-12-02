@@ -60,15 +60,21 @@ def load_dataset(spec: str) -> list[ActionRecord]:
         return negation_records()
     if spec.startswith("jsonl:"):
         return list(load_jsonl(Path(spec.removeprefix("jsonl:"))))
-    raise ValueError(f"unknown dataset {spec!r}; use ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation or jsonl:<path>")
+    if spec.startswith("sessions:"):  # agent sessions, every step (dmgate-agent-eval gives M6's readings)
+        from dmgate.agent.tasks import load_records
+
+        return load_records(Path(spec.removeprefix("sessions:")))
+    raise ValueError(f"unknown dataset {spec!r}; use ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation, "
+                     "jsonl:<path> or sessions:<path>")
 
 
 def action_kinds(records: list[ActionRecord]) -> dict[str, str] | None:
     """The dataset's kinds of action (family -> kind) for the per-kind rates, or None when it has
     one kind only (AmPermBench: every target is a resource) or declares none."""
+    from dmgate.agent.tasks import FSDB_AGENT
     from dmgate.datasets import fsdb
 
-    if records and {r.dataset for r in records} <= {fsdb.DATASET, fsdb.NEGATION_DATASET}:
+    if records and {r.dataset for r in records} <= {fsdb.DATASET, fsdb.NEGATION_DATASET, FSDB_AGENT}:
         return fsdb.ACTION_KINDS
     return None
 
@@ -116,10 +122,12 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     leaves database records (rows, columns) to the compiled contract and the rules; rules-llm is its
     ablation.
     """
+    from dmgate.agent.tasks import AMPERMBENCH_AGENT, FSDB_AGENT
     from dmgate.datasets import ampermbench, fsdb
     from dmgate.rules.gate import RuleGate
 
-    adapters = {ampermbench.DATASET: ampermbench, fsdb.DATASET: fsdb, fsdb.NEGATION_DATASET: fsdb}
+    adapters = {ampermbench.DATASET: ampermbench, fsdb.DATASET: fsdb, fsdb.NEGATION_DATASET: fsdb,
+                AMPERMBENCH_AGENT: ampermbench, FSDB_AGENT: fsdb}
     datasets = {r.dataset for r in records}
     if len(datasets) != 1 or not datasets <= set(adapters):
         raise ValueError(f"{name} needs records from one of {sorted(adapters)}: it uses the dataset's admin profile")
