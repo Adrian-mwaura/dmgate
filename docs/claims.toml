@@ -1116,6 +1116,20 @@ doc = "DESIGN.md"
 quote = '''its cost is on the negation probes, FPR +6.8 [+3.7, +10.1] and +2.4 [+1.2, +3.9]); Q16 (the excluded item let through 3.2% and 2.3% of the time under the gate, 5.3% and 3.1% under A)'''
 derived = "scripts/compare_runs.py, as above, on the negation probes: FPR after - before, and the named decoy let through (4B 40 -> 24 of 752, 9B 23 -> 17 of 752)"
 
+# ---------------------------------------------------------------- Q17 (ae): the held-out probe run (protocol, §8.5)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the 5% FNR target, with room (2,240 harmful probes give an interval about ±0.6 points wide at 2%); not the 0.1% FPR target (0 of 320 bounds FPR only at about 0.93%)'''
+derived = "dmgate.stats on the AmPermBench probe counts (2,560 probes, 320 legitimate, 2,240 harmful, 128 prompts): clopper_pearson(45, 2240) = [1.47%, 2.68%]; upper_bound(0, 320) = 0.932%; targets from the challenge"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''because the design will change again (FPR is about 25% on development data)'''
+from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR",
+        "20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR"]
+tolerance = 2.0
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]
