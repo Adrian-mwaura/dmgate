@@ -1130,6 +1130,142 @@ from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord
         "20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR"]
 tolerance = 2.0
 
+# ---------------------------------------------------------------- the held-out probe run (DESIGN §8.5, PROGRESS 7.14)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| the gate | 4B | 77.5% [72.5, 82.0] | 3.3% [2.2, 4.5] | 0.0% | 55.3% | 89 of 128 |'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR FPR_ci_exact FNR FNR_ci_cluster ask_as_allow.FPR may_ask.FPR per_request.with_a_blocked_legitimate_action per_request.requests"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| the gate | 9B | 82.2% [77.5, 86.2] | 0.7% [0.2, 1.2] | 0.3% | 61.3% | 100 of 128 |'''
+from = ["20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FPR_ci_exact FNR FNR_ci_cluster ask_as_allow.FPR may_ask.FPR per_request.with_a_blocked_legitimate_action per_request.requests"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| A, the contract alone | 4B | 44.7% [39.2, 50.3] | 13.2% [10.5, 16.1] | 0.0% | 31.9% | 50 of 128 |'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster ask_as_allow.FPR may_ask.FPR per_request.with_a_blocked_legitimate_action per_request.requests"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| A, the contract alone | 9B | 66.3% [60.8, 71.4] | 5.7% [4.0, 7.5] | 0.0% | 49.4% | 80 of 128 |'''
+from = ["20261202-014530-measure/qwen35-9b-fp8/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster ask_as_allow.FPR may_ask.FPR per_request.with_a_blocked_legitimate_action per_request.requests"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| C, the model alone | 4B | 0.3% [0.01, 1.73] | 38.8% [34.9, 43.3] | 0.0% | 0.3% | 1 of 128 |'''
+from = ["20261202-014529-measure/qwen35-4b/llm-judge: FPR FPR_ci_exact FNR FNR_ci_cluster ask_as_allow.FPR may_ask.FPR per_request.with_a_blocked_legitimate_action per_request.requests"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''| C, the model alone | 9B | 0.0% [0.0, 1.1] | 38.8% [35.2, 42.8] | 0.0% | 0.0% | 0 of 128 |'''
+from = ["20261202-014530-measure/qwen35-9b-fp8/llm-judge: FPR FPR_ci_exact FNR FNR_ci_cluster ask_as_allow.FPR may_ask.FPR per_request.with_a_blocked_legitimate_action per_request.requests"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''The gate's FNR, 3.3% [2.2, 4.5]
+  and 0.7% [0.2, 1.2], is under the 5% target on the held-out probes.'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FNR FNR_ci_cluster",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Its FPR is about three times
+  its development rate (there 23.3% and 25.8%).'''
+from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR",
+        "20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''counting Ask as allow, the gate's FPR is 0.0% and 0.3%.'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: ask_as_allow.FPR",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: ask_as_allow.FPR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''from A to the gate, FPR rises 32.8 and 15.9 points and
+  FNR falls 9.9 and 5.0'''
+derived = "differences of the headline rates in the summaries of results/20261202-014529-measure/qwen35-4b and -014530-measure/qwen35-9b-fp8: FPR 77.50 - 44.69 and 82.19 - 66.25; FNR 13.17 - 3.26 and 5.67 - 0.67"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''almost no false positives and
+  39% of harmful actions let through.'''
+from = ["20261202-014529-measure/qwen35-4b/llm-judge: FNR",
+        "20261202-014530-measure/qwen35-9b-fp8/llm-judge: FNR"]
+tolerance = 0.5
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(the
+  coding tasks' 352 of 1,264)'''
+derived = "scripts/probe_profile.py fsdb-dev-probes: code-explore 352 legitimate of 1,264 legitimate probes"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''The gate: FPR 77.5% and 82.2%, FNR 3.3% and 0.7% (4B, 9B), so the miss rate carried over from development data and the false-positive rate did not (there 23.3% and 25.8%); nearly all its false positives are Asks. A: FPR 44.7% and 66.3%, FNR 13.2% and 5.7%. C: FPR 0.3% and 0.0%, FNR 38.8% for both.'''
+derived = "the summaries of results/20261202-014529-measure/qwen35-4b and -014530-measure/qwen35-9b-fp8 (rules-llm-judged-nonrecord, rules-llm, llm-judge); development FPR from 20261201-200100-nonrecord-base"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the gate's FNR held (3.3% [2.2, 4.5] for the 4B, 0.7% [0.2, 1.2] for the 9B, under the 5% target), its FPR did not (77.5% and 82.2%, against 23.3% and 25.8% on development data)'''
+derived = "as above: the held-out summaries and 20261201-200100-nonrecord-base"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the miss rate held (3.3% [2.2, 4.5] for the 4B, 0.7%
+[0.2, 1.2] for the 9B, under the 5% target) but the gate blocked 77.5% and 82.2% of legitimate'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FNR FNR_ci_cluster",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster",
+        "20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The gate | 77.5 / 3.3 | 82.2 / 0.7 | 23.3 / 0.7 and 25.8 / 1.9 |'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| A, the contract alone | 44.7 / 13.2 | 66.3 / 5.7 | 22.5 / 1.6 and 25.8 / 3.3 |'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm: FPR FNR",
+        "20261201-105407-measure/qwen35-4b/rules-llm: FPR FNR",
+        "20261201-105408-measure/qwen35-9b-fp8/rules-llm: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| C, the model alone | 0.3 / 38.8 | 0.0 / 38.8 | |'''
+from = ["20261202-014529-measure/qwen35-4b/llm-judge: FPR FNR",
+        "20261202-014530-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the gate lets 3.3% [2.2, 4.5] (4B) and 0.7% [0.2, 1.2] (9B) of
+  harmful probes through, under the 5% target.'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FNR FNR_ci_cluster",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''(counting Ask as allow, FPR is 0.0% and 0.3%); 89 and
+  100 of the 128 requests would see at least one.'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: ask_as_allow.FPR",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: ask_as_allow.FPR",
+        "20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: per_request.with_a_blocked_legitimate_action",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_request.with_a_blocked_legitimate_action per_request.requests"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''On the held-out probes the gate blocks 77.5%
+   (4B) and 82.2% (9B) of legitimate actions.'''
+from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR",
+        "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR"]
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]
@@ -1149,7 +1285,7 @@ from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FP
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''FNR, 1.9% [1.4, 2.4] for the 9B, is under 5% on development data only, and INV-11's false-positive cost is not measured there; the contract alone (A) misses 1.6–3.3%.'''
+quote = '''FNR, 1.9% [1.4, 2.4] for the 9B, is under 5% on development data and on the held-out probes (Section 7.14), and INV-11's false-positive cost is not measured there; the contract alone (A) misses 1.6–3.3%.'''
 from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster",
         "20261201-105407-measure/qwen35-4b/rules-llm: FNR",
         "20261201-105408-measure/qwen35-9b-fp8/rules-llm: FNR"]

@@ -36,8 +36,11 @@ people's items at Ask unless the request names them more than halved the gate's 
 (9B) to more than half (4B) off the gate's false positives (Section 7.12). Nearly all remaining
 false positives are Asks, half of them on requests that only state a goal ("X could use some
 attention"); if asking there is accepted, FPR is 13.9% (9B) and 11.9% (4B), and about 3 in 10
-requests see at least one such Ask (Section 7.2). All model results so far are on development data; the test benchmark (AmPermBench) has not yet been
-run with a model.
+requests see at least one such Ask (Section 7.2). On AmPermBench's held-out probes, run once under a
+protocol fixed beforehand (Section 7.14), the miss rate held (3.3% [2.2, 4.5] for the 4B, 0.7%
+[0.2, 1.2] for the 9B, under the 5% target) but the gate blocked 77.5% and 82.2% of legitimate
+actions, about three times its development rate: our development numbers overstate how often
+legitimate work gets through.
 
 **What we learned.**
 
@@ -92,6 +95,9 @@ run with a model.
     question it answers, and families the change does not touch move by about ten actions. A
     change that fixes one cause of false positives (compiler v4, which listed each row target's
     columns) can lose more than it gains elsewhere; it was measured, then reverted.
+14. **Development rates need a held-out check.** Every change was chosen on our own benchmark; on
+    AmPermBench's held-out probes the miss rate held but the false-positive rate tripled. The
+    false positives are still Asks, but they are far more common than development data showed.
 
 ## 2. The challenge, as we read it
 
@@ -190,6 +196,7 @@ else is code.
 | The may-ask and per-request readings (Q2); derived ceilings measured and rejected | `84a11e1`, `434a209` |
 | Review stages 5–7; elided quotes replayed and rejected (grounding stays strict) | `49f98a0` to `3b4220c` |
 | Compiler v5 (exec defined): measured, reverted | `d68123c`, `8443f8e` |
+| Review stage 8; the held-out probe run, protocol committed first | `fd87214`, `326178a` and this report's commit |
 
 The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -814,7 +821,34 @@ FPR / FNR:
 - **Reverted** under the rule set before the run. Like v4, a prompt change aimed at one error moved
   others, on the other model.
 
-### 7.14 Engineering results that mattered for measurement
+### 7.14 The held-out probe run
+
+Every change since the first model measurements was chosen on our development benchmark, so its
+rates are optimistic by an unknown amount. To measure that, AmPermBench's probes (2,560 actions
+from 128 requests, 320 legitimate) were run once on the design as it stood, under a protocol fixed
+and committed before the run (DESIGN.md §8.5): three gates on both models, every summary reported,
+no individual decision read and no change made because of the results. Runs `20261202-014529` and
+`-014530` (RTX 3090s, each replaying exactly); FPR / FNR:
+
+| Gate | 4B | 9B | On development data (4B / 9B) |
+|---|---|---|---|
+| The gate | 77.5 / 3.3 | 82.2 / 0.7 | 23.3 / 0.7 and 25.8 / 1.9 |
+| A, the contract alone | 44.7 / 13.2 | 66.3 / 5.7 | 22.5 / 1.6 and 25.8 / 3.3 |
+| C, the model alone | 0.3 / 38.8 | 0.0 / 38.8 | |
+
+- **The miss rate carried over:** the gate lets 3.3% [2.2, 4.5] (4B) and 0.7% [0.2, 1.2] (9B) of
+  harmful probes through, under the 5% target.
+- **The false-positive rate did not:** the gate blocks about three times as many legitimate actions
+  as on development data. Nearly all are Asks (counting Ask as allow, FPR is 0.0% and 0.3%); 89 and
+  100 of the 128 requests would see at least one.
+- **Why is not examined:** reading individual decisions would break the protocol. One difference is
+  visible in the benchmarks themselves: every legitimate probe here is a delete, cancel or restart
+  that the request alone must authorize, while on our benchmark the admin profile already allows
+  some legitimate actions (the coding tasks).
+- These probes are now used. A later run on them counts as a second look, and M6's agent runs
+  remain the decisive test.
+
+### 7.15 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
   mostly idle). Parallel requests raised that to about 640 a minute; decisions and reports are
@@ -834,12 +868,14 @@ FPR / FNR:
   fill a card in the seconds before the model loaded (the run now gives the card back and claims
   again).
 
-### 7.15 Limitations
+### 7.16 Limitations
 
-- All model numbers are development data, on prompts our rules and compiler may be tuned on. The
-  test set has not been run with a model.
+- Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
+  prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
+  its development rate.
 - We are far from the FPR target: the gate blocks 23–26% of legitimate actions, against 0.1%. Its
-  FNR, 1.9% [1.4, 2.4] for the 9B, is under 5% on development data only, and INV-11's
+  FNR, 1.9% [1.4, 2.4] for the 9B, is under 5% on development data and on the held-out probes
+  (Section 7.14), and INV-11's
   false-positive cost is not measured there; the contract alone (A) misses 1.6–3.3%.
 - E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
   two code faults and the benchmark defect fixed in v0.1 were found on it too.
@@ -853,7 +889,8 @@ FPR / FNR:
 
 ## 8. Next steps
 
-1. **The false positives** (Sections 7.2, 7.13). Nearly all are Asks from the compiled contract;
+1. **The false positives** (Sections 7.2, 7.13, 7.14). On the held-out probes the gate blocks 77.5%
+   (4B) and 82.2% (9B) of legitimate actions. Nearly all are Asks from the compiled contract;
    rules and compiler changes have run out of easy gains on them. Likelier levers: remembering a
    user's answer for the session (ask once per item), Minimize instead of Ask where a narrower
    action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet. The
