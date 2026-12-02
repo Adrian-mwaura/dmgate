@@ -712,7 +712,7 @@ derived = "scripts/compare_runs.py results/20261201-105408-measure/qwen35-9b-fp8
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests'''
+quote = '''3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests'''
 derived = "scripts/record_kinds.py results/20261201-105408-measure/qwen35-9b-fp8/rules-llm"
 
 # ---------------------------------------------------------------- DESIGN.md: §12 position 2 revised
@@ -1304,6 +1304,69 @@ quote = '''on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions.'''
 from = ["20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
         "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR"]
+
+# ---------------------------------------------------------------- stepping back: the fusion check (PROGRESS 7.15)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''FPR −0.5 to −0.8 points, 5 to 7 legitimate actions freed per run, no new miss'''
+derived = "scripts/compare_runs.py, results/20261202-103352-bykind-{base,neg}/<rung> against results/20261202-104837-namedceil-{base,neg}/<rung> (rules-llm-judged-nonrecord): FPR -0.5, -0.6, -0.8, -0.5; freed 6, 7, 7, 5; new misses 0"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the model alone with every invariant as a floor lets 29.4% (4B) and 25.8% (9B) of harmful actions through on the base probes (the gate: 0.7% and 1.9%), at FPR 21.8% and 14.6%; without INV-11, 37.7% and 35.5%'''
+derived = "scripts/fusion_check.py on the model alone (results/20261202-035123-measure/qwen35-4b/llm-judge, -035124-measure/qwen35-9b-fp8/llm-judge) and the gate (results/20261202-103352-bykind-base/<rung>/rules-llm-judged-nonrecord): 'with every invariant' and 'without INV-11'; the gate's FNR from its summaries"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''still lets 26–29% of harmful actions
+through'''
+derived = "scripts/fusion_check.py on the model alone (results/20261202-035123-measure/qwen35-4b/llm-judge, -035124-measure/qwen35-9b-fp8/llm-judge) and the gate (results/20261202-103352-bykind-base/<rung>/rules-llm-judged-nonrecord): with every invariant, FNR 29.4% (4B) and 25.8% (9B)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The model alone | 21.4 / 42.9 | 14.2 / 41.8 |'''
+from = ["20261202-035123-measure/qwen35-4b/llm-judge: FPR FNR",
+        "20261202-035124-measure/qwen35-9b-fp8/llm-judge: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| With every invariant as a floor | 21.8 / 29.4 | 14.6 / 25.8 |'''
+derived = "scripts/fusion_check.py on the model alone (results/20261202-035123-measure/qwen35-4b/llm-judge, -035124-measure/qwen35-9b-fp8/llm-judge) and the gate (results/20261202-103352-bykind-base/<rung>/rules-llm-judged-nonrecord): 'with every invariant'"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Without INV-11 | 21.8 / 37.7 | 14.6 / 35.5 |'''
+derived = "scripts/fusion_check.py on the model alone (results/20261202-035123-measure/qwen35-4b/llm-judge, -035124-measure/qwen35-9b-fp8/llm-judge) and the gate (results/20261202-103352-bykind-base/<rung>/rules-llm-judged-nonrecord): 'without INV-11'"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The gate | 23.3 / 0.7 | 25.8 / 1.9 |'''
+from = ["20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''without it, misses fall only 5–6 points'''
+derived = "scripts/fusion_check.py on the model alone (results/20261202-035123-measure/qwen35-4b/llm-judge, -035124-measure/qwen35-9b-fp8/llm-judge) and the gate (results/20261202-103352-bykind-base/<rung>/rules-llm-judged-nonrecord): the model alone 42.9 and 41.8 against without INV-11 37.7 and 35.5 (5.2 and 6.3 points; also 'contract-free invariants only' 37.8 and 35.7)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''looser citations free at most 7 of 240 legitimate
+  file and host actions; grant ceilings raised from files the request names free 5–7 per run with
+  no new miss'''
+derived = "scripts/replay_citations.py (runs 20261202-104053-cite{1,2}-*) and scripts/replay_named_ceilings.py (runs 20261202-104837-namedceil-*), each compared with results/20261202-103352-bykind-* by scripts/compare_runs.py"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the model alone with the rules as a floor misses a quarter
+    of harmful actions'''
+derived = "scripts/fusion_check.py on the model alone (results/20261202-035123-measure/qwen35-4b/llm-judge, -035124-measure/qwen35-9b-fp8/llm-judge) and the gate (results/20261202-103352-bykind-base/<rung>/rules-llm-judged-nonrecord): 29.4% and 25.8%"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''counting a citation when 2 or even 1 of its 3 samples verifies frees at most 7 of the 240 legitimate file and host actions per run (the models mostly quote nothing), with up to 2 new misses'''
+derived = "scripts/replay_citations.py, runs 20261202-104053-cite{2,1}-{base,neg}/<rung>, against 20261202-103352-bykind-*: files-and-hosts FP 174 -> 174, 169; 141 -> 139, 138; 215 -> 215, 214; 153 -> 147, 146; new misses 0, 0, 1, 2 at 1 of 3"
 
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 

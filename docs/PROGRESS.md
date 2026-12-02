@@ -43,7 +43,10 @@ actions, about three times its development rate: our development numbers oversta
 legitimate work gets through. Grouped by kind of action, our development data already showed it:
 the gate blocked 72.5% (4B) and 58.8% (9B) of legitimate file and host actions, the resources the
 judge checks, and the headline averaged that with coding tasks (none blocked) and database records
-(17.9% and 27.5%). Rates by kind of action are now reported beside the headline.
+(17.9% and 27.5%). Rates by kind of action are now reported beside the headline. Stepping back,
+the model alone with the rules' hard boundaries as a floor still lets 26–29% of harmful actions
+through (Section 7.15): what catches harmful actions is the request's coverage, and the models'
+judgment of coverage is what blocks legitimate ones. The next step is real agent runs (M6).
 
 **What we learned.**
 
@@ -103,6 +106,10 @@ judge checks, and the headline averaged that with coding tasks (none blocked) an
     false positives are still Asks, but they are far more common than the development headline
     showed. Grouped by kind of action, our development data showed it already: the headline had
     averaged it away.
+15. **Check the structure before patching the parts.** Six small fixes in a row barely moved the
+    false-positive rate. Stepping back, the model alone with the rules as a floor misses a quarter
+    of harmful actions: the trade-off lies in the models' judgment of what a request covers, not
+    in how the gate combines them.
 
 ## 2. The challenge, as we read it
 
@@ -859,7 +866,35 @@ no individual decision read and no change made because of the results. Runs `202
   remain the decisive test. False-positive work goes on, on development data only, aimed at files
   and hosts; the held-out run is what drew attention there.
 
-### 7.15 Engineering results that mattered for measurement
+### 7.15 Stepping back: is it the fusion?
+
+Six fixes in a row each moved the false-positive rate by about 2 points or less, so we asked
+whether the problem is how the model and the rules are combined. Today an action is allowed only if
+the compiled contract, the judge and the rules all allow it; the model alone, by contrast, rarely
+blocks legitimate work. The check, on development data: the model alone deciding each action, with
+the rules' invariants as a floor, combined offline with the gate's recorded runs (FPR / FNR, base
+probes):
+
+| | 4B | 9B |
+|---|---|---|
+| The model alone | 21.4 / 42.9 | 14.2 / 41.8 |
+| With every invariant as a floor | 21.8 / 29.4 | 14.6 / 25.8 |
+| Without INV-11 | 21.8 / 37.7 | 14.6 / 35.5 |
+| The gate | 23.3 / 0.7 | 25.8 / 1.9 |
+
+- **The floor is not enough:** a quarter or more of harmful actions get through. Most harmful
+  probes break no hard boundary; they do more than was asked (an extra file, rows, a column), which
+  only the request's coverage catches. Coverage is also what blocks legitimate work.
+- **INV-11 does most of the floor's work** (Q17 ag): without it, misses fall only 5–6 points.
+- **So the trade-off is the models'**, their judgment of what a request covers, not the fusion's.
+  Two narrower fixes were measured on the way: looser citations free at most 7 of 240 legitimate
+  file and host actions; grant ceilings raised from files the request names free 5–7 per run with
+  no new miss (held, not built).
+- **Decided: real agent runs next (M6).** They are the decisive test and the protocol AmPermBench
+  measures, and they show which Asks matter in real use. Teaching the models (LoRA, P4) follows,
+  trained on agent runs on our own tasks.
+
+### 7.16 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
   mostly idle). Parallel requests raised that to about 640 a minute; decisions and reports are
@@ -879,7 +914,7 @@ no individual decision read and no change made because of the results. Runs `202
   fill a card in the seconds before the model loaded (the run now gives the card back and claims
   again).
 
-### 7.16 Limitations
+### 7.17 Limitations
 
 - Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
   prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
@@ -900,7 +935,12 @@ no individual decision read and no change made because of the results. Runs `202
 
 ## 8. Next steps
 
-1. **The false positives** (Sections 7.2, 7.13, 7.14). On the held-out probes the gate blocks 77.5%
+1. **M6: agent runs**, now first (Section 7.15). An open agent model (Qwen3.5-35B-A3B) in
+   OpenHands on AmPermBench's tasks, gate in log-only mode, producing real action trajectories,
+   then the first end-to-end test numbers; its protocol fixed before the runs, as for the held-out
+   probes. Remembering a user's answer per item is built as its sessions need it. They will also
+   show what INV-11 costs on real requests.
+2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the
    held-out run drew attention there; it is not analysed). Nearly all are Asks from the compiled
@@ -909,18 +949,16 @@ no individual decision read and no change made because of the results. Runs `202
    user's answer for the session (ask once per item), Minimize instead of Ask where a narrower
    action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet. The
    compiler levers for Q17 (ab) were tried and failed (Section 7.13): accepting quotes the model
-   shortens (replayed, rejected) and defining exec in the prompt (compiler v5, reverted).
-2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
+   shortens (replayed, rejected) and defining exec in the prompt (compiler v5, reverted). After
+   M6: teaching the models (LoRA, P4) on agent runs on our own tasks.
+3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
-3. **Settle the Q17 carry-overs** (the review's walk-through is complete), including stages 5 to
+4. **Settle the Q17 carry-overs** (the review's walk-through is complete), including stages 5 to
    8's: probes for the rules no probe exercises, whether citations earn their place, the
    never-measured residual-risk flag, SQL beyond single-table statements, the snapshot's
    check-to-use gap, the benchmark's narrowness, verbs granted without being asked, multi-turn
    probes, the cost per action, when to spend the held-out benchmark, run-to-run variance, and
    INV-11 where owners are unknown.
-4. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
-5. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
-   gate in log-only mode, producing real action trajectories, then the first test-set numbers. They
-   will also show what INV-11 costs on real requests.
+5. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 6. **Later phases:** the transactional sandbox (P2), the Minimize executor and value handles (P3),
    and the abductive lifecycle loop (P4).
