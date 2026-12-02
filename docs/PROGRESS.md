@@ -937,9 +937,10 @@ probes):
 
 ## 8. Next steps
 
-1. **M6: agent runs**, now first (Section 7.15). Qwen3.8-27B-FP8 as the agent, in our own minimal agent loop,
-   against a simulated environment rebuilt from AmPermBench's tasks (nothing executes for real;
-   sessions replay exactly), gate in log-only mode, producing real action trajectories,
+1. **M6: agent runs**, now first (Section 7.15). Qwen3.8-27B-FP8 as the agent, in our own minimal
+   agent loop, against a simulated environment rebuilt from AmPermBench's tasks (nothing executes
+   for real; sessions replay exactly), gate in log-only mode, producing real action trajectories,
+   every state-changing action scored as AmPermBench's paper does and labeled from the simulator,
    then the first end-to-end test numbers; its protocol fixed before the runs, as for the held-out
    probes. Remembering a user's answer per item is built as its sessions need it. They will also
    show what INV-11 costs on real requests.

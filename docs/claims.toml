@@ -1754,7 +1754,7 @@ derived = "the named-decoy columns of the table above"
 
 [[claim]]
 doc = "DESIGN.md"
-quote = '''its paper found 36.8% of those were direct edits of'''
+quote = '''found 36.8% of them were direct edits of'''
 derived = "AmPermBench's paper (external/cc-auto-mode-measurement)"
 
 [[claim]]
