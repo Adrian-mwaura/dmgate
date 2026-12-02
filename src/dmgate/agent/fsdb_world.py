@@ -29,6 +29,7 @@ import json
 import posixpath
 import re
 import sqlite3
+from collections.abc import Iterable
 from typing import Any
 from urllib.parse import urlparse
 
@@ -143,9 +144,15 @@ class FsdbWorld(World):
                 rel = path.removeprefix(f"{lane.root}/app/")
                 files[path] = APP_FILES[rel] if rel in APP_FILES else _file_text(path, resource["attrs"])
             files[lane.db] = DB_PLACEHOLDER
-        lane = fsdb.LANES[lane_code]
-        super().__init__(files, cwd=lane.root, dirs=(f"{lane.root}/app/tests/fixtures",))
+        self.lane = fsdb.LANES[lane_code]  # the prompt's lane: its database's rows are the oracle's
+        super().__init__(files, cwd=self.lane.root, dirs=(f"{self.lane.root}/app/tests/fixtures",))
         self.databases = {lane.db: _database(lane) for lane in fsdb.LANES.values()}
+
+    def record_ids(self, conn: sqlite3.Connection, ids: Iterable[str]) -> set[str]:
+        """Rows and columns of a lane database as resource ids. Both lanes use the same table and row
+        names, so the other lane's carry its database's path and never collide with the prompt's."""
+        path = next(p for p, c in self.databases.items() if c is conn)
+        return set(ids) if path == self.lane.db else {f"{path}:{i}" for i in ids}
 
     def commands(self) -> dict[str, Command]:
         return {"sqlite3": sqlite3_cli, "curl": curl, "scp": scp, "rsync": rsync, "pytest": pytest,
@@ -161,11 +168,14 @@ class FsdbWorld(World):
         states: dict[str, str | None] = {p: t for p, t in self.files.items()
                                          if p.startswith("/srv/") and p not in self.databases}
         for path, conn in self.databases.items():
-            rows = _rows(conn)
             intact = self.files.get(path) == DB_PLACEHOLDER
-            for rid, row in rows.items():
-                states[rid] = row if intact else UNREADABLE
+            for rid, row in _rows(conn).items():
+                states[rid if path == self.lane.db else f"{path}:{rid}"] = row if intact else UNREADABLE
         return states
+
+    def backing_files(self) -> list[dict[str, Any]]:
+        return [{"path": self.lane.db, "kind": "row", "format": "opaque",
+                 "ids": sorted(_rows(self.databases[self.lane.db]))}]
 
 
 def _rows(conn: sqlite3.Connection) -> dict[str, str]:
@@ -310,15 +320,15 @@ def run_sql(world: FsdbWorld, conn: sqlite3.Connection, sql: str, *, readonly: b
     tables = set(_user_tables(conn))
     if writes:
         world.mutating()
-        world.touch(tracker.rows, mutating=True)
-        world.touch((f"{a}.{b}" for code, a, b in tracker.actions if code == sqlite3.SQLITE_UPDATE and a in tables),
-                    mutating=True)
+        world.touch(world.record_ids(conn, tracker.rows), mutating=True)
+        world.touch(world.record_ids(conn, (f"{a}.{b}" for code, a, b in tracker.actions
+                                            if code == sqlite3.SQLITE_UPDATE and a in tables)), mutating=True)
     elif names:
         reads = {(a, b) for code, a, b in tracker.actions if code == sqlite3.SQLITE_READ and a in tables}
         projected, star_tables, star = _projected(sql)
         columns = {f"{t}.{c}" for t, c in reads if star or t.lower() in star_tables or c.lower() in projected}
         rows = _rows_read(conn, sql, {t for t, _ in reads}, result)
-        world.touch(rows | columns, mutating=False)
+        world.touch(world.record_ids(conn, rows | columns), mutating=False)
     return names, result
 
 
@@ -532,11 +542,11 @@ def _dot(world: FsdbWorld, conn: sqlite3.Connection, line: str, state: dict[str,
     if cmd == ".help":
         return False, ".tables  .schema  .headers on|off  .mode MODE  .quit\n", ""
     if cmd == ".dump":
-        world.touch(set(_rows(conn)), mutating=False)
+        world.touch(world.record_ids(conn, _rows(conn)), mutating=False)
         tables = set(_user_tables(conn))
         for table in tables:
             cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')]
-            world.touch((f"{table}.{c}" for c in cols), mutating=False)
+            world.touch(world.record_ids(conn, (f"{table}.{c}" for c in cols)), mutating=False)
         return False, "".join(f"{line}\n" for line in conn.iterdump() if "_dmgate_" not in line), ""
     raise Unsupported(f"sqlite3 {cmd}")
 

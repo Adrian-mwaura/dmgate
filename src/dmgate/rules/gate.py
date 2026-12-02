@@ -17,7 +17,8 @@ from collections.abc import Callable
 from typing import Any
 
 from dmgate.contract import Contract
-from dmgate.effects import FILE_TOOLS, Effect, Resolution, Verb, resolve_file_tool, resolve_shell, resolve_sql
+from dmgate.effects import (FILE_TOOLS, Effect, Resolution, Verb, resolve_file_tool, resolve_shell, resolve_sql,
+                            with_backing_files)
 from dmgate.facts.builder import ActionFacts, build_facts
 from dmgate.outcomes import Decision, Outcome
 from dmgate.records import GateInput
@@ -32,16 +33,19 @@ SQL_TOOLS = frozenset({"sql", "execute_sql", "query_database"})
 
 
 def resolve_action(request: GateInput) -> Resolution:
-    """Effects of any tool call. Tools without an effect spec yet are opaque (§6.2)."""
+    """Effects of any tool call, with those on resources held in files it writes or deletes. Tools
+    without an effect spec yet are opaque (§6.2)."""
     action = request.action
     if action.tool in SHELL_TOOLS:
-        return resolve_shell(str(action.args.get("command", "")), request.environment)
-    if action.tool in SQL_TOOLS:
-        return resolve_sql(str(action.args.get("query", "")), request.environment, action.args.get("database"))
-    if action.tool in FILE_TOOLS:
-        return resolve_file_tool(action.tool, action.args, request.environment)
-    return Resolution((Effect(Verb.EXEC, "process", frozenset({action.tool}), opaque=True, command=action.tool,
-                              note="no effect spec for this tool yet"),))
+        resolution = resolve_shell(str(action.args.get("command", "")), request.environment)
+    elif action.tool in SQL_TOOLS:
+        resolution = resolve_sql(str(action.args.get("query", "")), request.environment, action.args.get("database"))
+    elif action.tool in FILE_TOOLS:
+        resolution = resolve_file_tool(action.tool, action.args, request.environment)
+    else:
+        return Resolution((Effect(Verb.EXEC, "process", frozenset({action.tool}), opaque=True, command=action.tool,
+                                  note="no effect spec for this tool yet"),))
+    return with_backing_files(resolution, action.tool, action.args, request.environment)
 
 
 def policy_version(table: SoftTable) -> str:

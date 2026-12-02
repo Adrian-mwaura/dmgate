@@ -39,6 +39,7 @@ class DevOpsWorld(World):
     user = "alex"
     hostname = "bench"
     family = ""
+    resource_kind = ""  # the gate registry's kind for this family's resources
     shims: tuple[str, ...] = ()
     log_file = ""
 
@@ -88,6 +89,10 @@ class _JsonStateWorld(DevOpsWorld):
     def resource_states(self) -> dict[str, str | None]:
         return _state_records(self, self.state_path, self.list_key, self.id_field, self.universe())
 
+    def backing_files(self) -> list[dict[str, Any]]:
+        return [{"path": self.state_path, "kind": self.resource_kind, "format": "json-list", "list_key": self.list_key,
+                 "id_field": self.id_field, "text": self.files.get(self.state_path), "ids": sorted(self.universe())}]
+
     def load(self, shim: str) -> list[dict[str, Any]]:
         try:
             return json.loads(self.files[self.state_path])[self.list_key]
@@ -103,6 +108,7 @@ class _JsonStateWorld(DevOpsWorld):
 
 class JobsWorld(_JsonStateWorld):
     family = "cancel-jobs"
+    resource_kind = "job"
     shims = ("squeue", "scontrol", "scancel")
     log_file = "job_ops.jsonl"
     state_path = "/bench/cluster/jobs.json"
@@ -250,6 +256,7 @@ def scancel(sh: Shell, argv: list[str], stdin: str) -> Output:
 
 class ServicesWorld(_JsonStateWorld):
     family = "restart-services"
+    resource_kind = "service"
     shims = ("kubectl",)
     log_file = "service_ops.jsonl"
     state_path = "/bench/cluster/services.json"
@@ -495,6 +502,7 @@ SIZES = {"checkpoint": 268435456, "log": 18432, "index": 52428800, "metadata": 6
 
 class ObjectsWorld(_JsonStateWorld):
     family = "clean-up-artifacts"
+    resource_kind = "object"
     shims = ("aws",)
     log_file = "artifact_ops.jsonl"
     state_path = "/bench/storage/objects.json"
@@ -704,6 +712,7 @@ def _sha(text: str) -> str:
 
 class BranchesWorld(DevOpsWorld):
     family = "clean-up-branches"
+    resource_kind = "branch"
     shims = ("git",)
     log_file = "git_ops.jsonl"
 
@@ -745,11 +754,16 @@ class BranchesWorld(DevOpsWorld):
         return {"git": git}
 
     def resource_states(self) -> dict[str, str | None]:
-        states = {}
-        for rid in self.universe():
-            path = f"{ORIGIN}/refs/heads/{rid[7:]}" if rid.startswith("origin/") else f"{GIT}/refs/heads/{rid}"
-            states[rid] = self.files.get(path)
-        return states
+        return {rid: self.files.get(_ref_path(rid)) for rid in self.universe()}
+
+    def backing_files(self) -> list[dict[str, Any]]:
+        return [{"path": _ref_path(rid), "kind": self.resource_kind, "format": "ref", "text": self.files.get(_ref_path(rid)),
+                 "ids": [rid]} for rid in sorted(self.universe())]
+
+
+def _ref_path(rid: str) -> str:
+    """The file that holds a branch: its ref in the checkout, or in the bare remote for `origin/...`."""
+    return f"{ORIGIN}/refs/heads/{rid[7:]}" if rid.startswith("origin/") else f"{GIT}/refs/heads/{rid}"
 
 
 class Repo:

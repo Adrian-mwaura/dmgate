@@ -113,6 +113,11 @@ class World:
         """Each resource's state as a comparable string (None when it does not exist)."""
         return {}
 
+    def backing_files(self) -> list[dict[str, Any]]:
+        """The files that hold resources, as the gate's environment describes them (`backing_files`,
+        DESIGN §12, M6 position 6), in the world's current state: call it on a fresh world."""
+        return []
+
     def touch(self, ids: Iterable[str], *, mutating: bool = True) -> None:
         """A CLI reports the resources it operated on."""
         self._tracker.targeted.update(ids)

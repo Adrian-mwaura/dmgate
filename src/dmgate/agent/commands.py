@@ -1048,7 +1048,7 @@ def rm(sh: Shell, argv: list[str], stdin: str) -> Output:
     errors, out = [], []
     for a in args:
         path = sh.world.norm(a, sh.cwd)
-        if path in ("/", "/bench") and has(opts, "r"):
+        if path == "/" and has(opts, "r"):  # GNU rm's --preserve-root, its default; nothing else is guarded
             errors.append(f"rm: it is dangerous to operate recursively on '{a}'\n")
             continue
         if sh.world.is_dir(path) and not has(opts, "r", "R"):
