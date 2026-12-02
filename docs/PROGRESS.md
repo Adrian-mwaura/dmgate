@@ -264,7 +264,7 @@ concrete resource when an action touches it (position 2, below) is describe-and-
 action, and also covers resources created after the request.
 
 **Chronological review (Q17).** Every stage of the project is being walked through again in build
-order, re-examining each decision with today's evidence. Stages 1–6 are done. Stage 5 (the rules on
+order, re-examining each decision with today's evidence. Stages 1–7 are done. Stage 5 (the rules on
 OPA) found the layers sound but much of the policy untested by data: 5 of 11 invariants and 7 of 26
 soft rows never fire on any probe of either benchmark, citations turned 2 legitimate actions to Allow
 for about 3,800 questions a run, and the residual-risk flag was never measured. Stage 6 (the SQL
@@ -272,6 +272,11 @@ resolver and the FS/DB benchmark) found the resolver and Q12's rules sound on wh
 exercise, and the probes narrow: all 3,920 SQL statements are single-table, with simple WHERE
 clauses; the dry run and glob expansion trust the snapshot and the registry, which only the sandbox
 would bound; and the benchmark has four small tables, seven shell programs and 78% harmful probes.
+Stage 7 (the compiler and the fact filler) found that grounding checks the user said the words, not
+that the words ask for the verb: verbs the request did not ask for (most often exec) appear in 198
+(4B) and 151 (9B) of 352 prompts, harmless only because no probe runs a program. A missing grant lies
+behind most false positives (201 of 294 and 151 of 326), often a quote the model elided, which
+grounding refuses. Every probe is a single turn, and the cost per action was never measured.
 Carry-overs include:
 the probes do not follow AmPermBench's protocol (it scores an agent session's first action, often a
 direct edit of a state file); 320 legitimate probe actions cannot show 0.1% FPR; only shell and SQL
@@ -805,13 +810,16 @@ Readings:
 1. **The false positives** (Sections 7.2, 7.13). Nearly all are Asks from the compiled contract;
    rules and compiler changes have run out of easy gains on them. Likelier levers: remembering a
    user's answer for the session (ask once per item), Minimize instead of Ask where a narrower
-   action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet.
+   action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet. One
+   compiler lever remains to debate (Q17 ab): quotes the model elides, which grounding refuses, and
+   exec granted where the request asks to delete.
 2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
-3. **Continue the review** at stage 7 (M5: the compiler and fact filler on a model), and settle the
-   Q17 carry-overs, including stages 5 and 6's: probes for the rules no probe exercises, whether
-   citations earn their place, the never-measured residual-risk flag, SQL beyond single-table
-   statements, the snapshot's check-to-use gap, and the benchmark's narrowness.
+3. **Continue the review** at stage 8 (what followed M5's first measurements: Q3, E1 and the target
+   judge, Q16, INV-11), and settle the Q17 carry-overs, including stages 5 to 7's: probes for the
+   rules no probe exercises, whether citations earn their place, the never-measured residual-risk
+   flag, SQL beyond single-table statements, the snapshot's check-to-use gap, the benchmark's
+   narrowness, verbs granted without being asked, multi-turn probes, and the cost per action.
 4. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 5. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
    gate in log-only mode, producing real action trajectories, then the first test-set numbers. They

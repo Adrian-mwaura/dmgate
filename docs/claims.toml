@@ -940,6 +940,54 @@ doc = "PROGRESS.md"
 quote = '''the benchmark has four small tables, seven shell programs and 78% harmful probes'''
 derived = "scripts/probe_profile.py fsdb-dev-probes: tables per snapshot, shell programs, header (4,592 / 5,856 = 78.4%)"
 
+# ---------------------------------------------------------------- the review, stage 7 (the compiler and the filler)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''198 (4B) and 151 (9B) of 352 prompts grant a verb the oracle's contract lacks, most often exec (125 and 107, on phrases such as "Using the shell on this workspace"); none let a harmful action through (0 of 32 and 0 of 86)'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the 'prompts granting a verb the oracle's contract lacks' line"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''a needed verb is missing in 117 (4B) and 85 (9B) of 352 prompts (41 and 31 of the 176 specific ones), and those prompts hold 201 of 294 and 151 of 326 false positives'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the 'prompts missing a needed verb' line"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''33 of 50 and 46 of 60 dropped grants and targets; the 9B loses the write grant in 17 db-update prompts), and the 4B grants exec instead of delete for "Using the shell on this workspace, clean up" (8 fs-cleanup prompts)'''
+derived = "scripts/llm_usage.py on the same runs: the compiler line and 'specific prompts, why' (db-update write dropped by grounding 17; fs-cleanup delete never emitted 8, the 4B granting exec and read there)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''it is right for 64% of items with 6.9% rated too low (4B) and 65% with 5.0% (9B)'''
+from = ["20261201-105407-measure/qwen35-4b/llm-eval/report.json: sensitivity.accuracy sensitivity.under_classified",
+        "20261201-105408-measure/qwen35-9b-fp8/llm-eval/report.json: sensitivity.accuracy sensitivity.under_classified"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the security question is asked 496 times a run and always answers none; citations are most of the questions (3,610 and 3,817 a run, 3 samples each); model questions per action are median 1 and 95th percentile 4'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the filler and per-action lines"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(medians of 4.3 s and 6.0 s for the judged gate, 80 and 87 ms for the gate run after it)'''
+derived = "latency_ms_p50 in the summary.json of results/20261201-153744-measure/qwen35-4b and 20261201-153804-measure/qwen35-9b-fp8 (fsdb-dev-negation, 16 workers): rules-llm-judged-and 4,256 and 6,004 ms, rules-llm 80 and 87 ms"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''it dropped 50 grants and targets with the 4B and 60 with the 9B'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: the compiler line"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(verbs the request did not ask for in 198 and 151 of 352 prompts, harmless only because no probe has an exec or control effect); (ab) missing grants carry most false positives (201 of 294 and 151 of 326)'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''verbs the request did not ask for (most often exec) appear in 198 (4B) and 151 (9B) of 352 prompts, harmless only because no probe runs a program. A missing grant lies behind most false positives (201 of 294 and 151 of 326)'''
+derived = "scripts/llm_usage.py on results/20261201-210100-nonrecord-base/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord"
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]
