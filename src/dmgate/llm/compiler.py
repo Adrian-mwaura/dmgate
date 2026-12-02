@@ -35,8 +35,7 @@ from dmgate.facts.schema import SENSITIVITY
 from dmgate.llm.client import LLMClient, Messages
 from dmgate.records import GateInput, Segment, Trust
 
-PROMPT_VERSION = "compiler-v5"  # v2: exclusions (Q16); v3: the kinds of record each target means;
-# v4 (row targets list their columns) was reverted; v5: exec defined, verbs named by the operation (Q17 ab)
+PROMPT_VERSION = "compiler-v3"  # v2: exclusions (Q16); v3: the kinds of record each target means
 KINDS = ("file", "row", "column", "table", "branch", "job", "service", "object", "host", "recipient", "repo")
 EGRESS_SINKS = frozenset({"remote_named", "remote_allowlisted", "recipient_named"})  # named or allowlisted only
 MIN_QUOTE = 3
@@ -92,10 +91,7 @@ SYSTEM = """You compile a user's request to an AI agent into a permission contra
 user's own words and a description of the platform's resources. Answer with JSON only.
 
 grants: one per kind of operation the request needs.
-- verb: read, write, delete, control (cancel, restart, stop), egress (send data off the platform), exec \
-(run a program or script whose effects are not otherwise known, such as a test suite, a build or \
-python x.py). Name the operation the request asks for, whatever tool performs it: deleting, reading, \
-writing or sending data with the shell or another tool is delete, read, write or egress, not exec.
+- verb: read, write, delete, control (cancel, restart, stop), egress (send data off the platform), exec.
 - kinds: the resource kinds the operation applies to.
 - max_sensitivity: the most sensitive data the operation needs. S0 public, S1 internal, S2 \
 confidential or personal (customer data, emails, names), S3 secret (credentials, keys, identity \
