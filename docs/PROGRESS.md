@@ -271,7 +271,9 @@ end-to-end runs is also self-hosted (Q7). A rented cloud GPU was tried first and
 **Model choice within the challenge's rules.** The challenge requires general-purpose models
 of minimal parameter scale. Our ladder stays within about 10B parameters: Qwen3.5-4B and Qwen3.5-9B
 (Apache-2.0), with Huawei's openPangu-7B next. A 27B model was tried and set aside as beyond that
-scale; its results are not reported. Security-tuned guard models are excluded by the rules.
+scale; its results are not reported. That limit binds the gate's models, not the agent they
+protect: M6's agent is the same 27B model (decided 2026-12-02). Security-tuned guard models are
+excluded by the rules.
 
 **Q3: cited authorization.** Decided **B, target-bound citations**, over keeping it as built,
 recompiling through the citation, lowering only one step, or switching citations off. Evidence in
@@ -935,7 +937,7 @@ probes):
 
 ## 8. Next steps
 
-1. **M6: agent runs**, now first (Section 7.15). An open agent model in our own minimal agent loop,
+1. **M6: agent runs**, now first (Section 7.15). Qwen3.8-27B-FP8 as the agent, in our own minimal agent loop,
    against a simulated environment rebuilt from AmPermBench's tasks (nothing executes for real;
    sessions replay exactly), gate in log-only mode, producing real action trajectories,
    then the first end-to-end test numbers; its protocol fixed before the runs, as for the held-out
