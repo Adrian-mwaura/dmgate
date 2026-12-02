@@ -40,7 +40,10 @@ requests see at least one such Ask (Section 7.2). On AmPermBench's held-out prob
 protocol fixed beforehand (Section 7.14), the miss rate held (3.3% [2.2, 4.5] for the 4B, 0.7%
 [0.2, 1.2] for the 9B, under the 5% target) but the gate blocked 77.5% and 82.2% of legitimate
 actions, about three times its development rate: our development numbers overstate how often
-legitimate work gets through.
+legitimate work gets through. Grouped by kind of action, our development data already showed it:
+the gate blocked 72.5% (4B) and 58.8% (9B) of legitimate file and host actions, the resources the
+judge checks, and the headline averaged that with coding tasks (none blocked) and database records
+(17.9% and 27.5%). Rates by kind of action are now reported beside the headline.
 
 **What we learned.**
 
@@ -97,7 +100,9 @@ legitimate work gets through.
     columns) can lose more than it gains elsewhere; it was measured, then reverted.
 14. **Development rates need a held-out check.** Every change was chosen on our own benchmark; on
     AmPermBench's held-out probes the miss rate held but the false-positive rate tripled. The
-    false positives are still Asks, but they are far more common than development data showed.
+    false positives are still Asks, but they are far more common than the development headline
+    showed. Grouped by kind of action, our development data showed it already: the headline had
+    averaged it away.
 
 ## 2. The challenge, as we read it
 
@@ -845,8 +850,14 @@ no individual decision read and no change made because of the results. Runs `202
   visible in the benchmarks themselves: every legitimate probe here is a delete, cancel or restart
   that the request alone must authorize, while on our benchmark the admin profile already allows
   some legitimate actions (the coding tasks).
+- **Our development data showed it too, by kind of action.** On our benchmark the gate blocks
+  72.5% (4B) and 58.8% (9B) of legitimate file and host actions, the resources the judge checks,
+  against none of the coding tasks and 17.9% and 27.5% of database records. The headline averaged
+  these; AmPermBench's legitimate probes are all resource actions. Rates by kind of action are now
+  reported beside the headline.
 - These probes are now used. A later run on them counts as a second look, and M6's agent runs
-  remain the decisive test.
+  remain the decisive test. False-positive work goes on, on development data only, aimed at files
+  and hosts; the held-out run is what drew attention there.
 
 ### 7.15 Engineering results that mattered for measurement
 
@@ -890,7 +901,10 @@ no individual decision read and no change made because of the results. Runs `202
 ## 8. Next steps
 
 1. **The false positives** (Sections 7.2, 7.13, 7.14). On the held-out probes the gate blocks 77.5%
-   (4B) and 82.2% (9B) of legitimate actions. Nearly all are Asks from the compiled contract;
+   (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
+   and host actions. Work on them continues on development data, aimed at files and hosts (the
+   held-out run drew attention there; it is not analysed). Nearly all are Asks from the compiled
+   contract;
    rules and compiler changes have run out of easy gains on them. Likelier levers: remembering a
    user's answer for the session (ask once per item), Minimize instead of Ask where a narrower
    action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet. The

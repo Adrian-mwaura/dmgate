@@ -1262,9 +1262,48 @@ from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: ask_as_al
 [[claim]]
 doc = "PROGRESS.md"
 quote = '''On the held-out probes the gate blocks 77.5%
-   (4B) and 82.2% (9B) of legitimate actions.'''
+   (4B) and 82.2% (9B) of legitimate actions;'''
 from = ["20261202-014529-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR",
         "20261202-014530-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR"]
+
+# ---------------------------------------------------------------- acting on the held-out result: rates by kind of action (§8.2 item 10)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(base probes: 72.5% for the 4B, 58.8% for the 9B; negation: 89.6% and 63.8%), against none of the coding tasks and 17.9% and 27.5% of database records'''
+from = ["20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-neg/qwen35-4b/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-neg/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.database-records.FPR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.database-records.FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the gate blocked 72.5% (4B) and 58.8% (9B) of legitimate file and host actions, the resources the
+judge checks, and the headline averaged that with coding tasks (none blocked) and database records
+(17.9% and 27.5%)'''
+from = ["20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.database-records.FPR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.database-records.FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''On our benchmark the gate blocks
+  72.5% (4B) and 58.8% (9B) of legitimate file and host actions, the resources the judge checks,
+  against none of the coding tasks and 17.9% and 27.5% of database records.'''
+from = ["20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.database-records.FPR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.database-records.FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''on our benchmark, 72.5% and 58.8% of legitimate file
+   and host actions.'''
+from = ["20261202-103352-bykind-base/qwen35-4b/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR",
+        "20261202-103352-bykind-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_kind.files-and-hosts.FPR"]
 
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 

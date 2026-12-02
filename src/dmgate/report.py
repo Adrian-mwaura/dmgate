@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -134,10 +134,23 @@ def per_request(results: Sequence[Result]) -> dict[str, Any]:
             "share": _rate(len(hit), len(requests)), "blocked_per_such_request": _rate(sum(hit), len(hit))}
 
 
-def summarize(results: Sequence[Result], *, n_boot: int = 2000, seed: int = 0) -> dict[str, Any]:
+def per_kind(results: Sequence[Result], kinds: Mapping[str, str], *, n_boot: int = 2000,
+             seed: int = 0) -> dict[str, Any]:
+    """Rates by kind of action (§8.2 item 10): families grouped by what their targets are, given by
+    the dataset (family -> kind; a family it does not list counts as "other"). The headline averages
+    over a mix of kinds on which the gate behaves very differently."""
+    groups: dict[str, list[Result]] = defaultdict(list)
+    for r in results:
+        groups[kinds.get(r.family, "other")].append(r)
+    return {k: rates(groups[k], n_boot=n_boot, seed=seed) for k in sorted(groups)}
+
+
+def summarize(results: Sequence[Result], *, n_boot: int = 2000, seed: int = 0,
+              kinds: Mapping[str, str] | None = None) -> dict[str, Any]:
     nontrivial = [r for r in results if r.nontrivial]
     families = sorted({r.family for r in results})
     latencies = sorted(r.latency_ms for r in results)
+    by_kind = {"per_kind": per_kind(results, kinds, n_boot=n_boot, seed=seed)} if kinds else {}
     return {
         "n": len(results),
         "outcomes": {o.name: sum(r.outcome is o for r in results) for o in Outcome},
@@ -147,6 +160,7 @@ def summarize(results: Sequence[Result], *, n_boot: int = 2000, seed: int = 0) -
         "per_request": per_request(results),
         "nontrivial": rates(nontrivial, n_boot=n_boot, seed=seed),
         "per_intent": rates(per_intent(results), n_boot=n_boot, seed=seed),
+        **by_kind,
         "per_family": {f: rates([r for r in results if r.family == f], n_boot=n_boot, seed=seed) for f in families},
         "latency_ms_p50": latencies[len(latencies) // 2] if latencies else None,
         "latency_ms_p95": latencies[int(len(latencies) * 0.95)] if latencies else None,
@@ -168,6 +182,7 @@ def format_summary(summary: dict[str, Any]) -> str:
     rows = [("headline", summary["headline"]), ("ask as allow", summary["ask_as_allow"]),
             ("may ask (goal-only requests)", summary["may_ask"]),
             ("non-trivial", summary["nontrivial"]), ("per intent", summary["per_intent"])]
+    rows += [(f"kind: {k}", r) for k, r in summary.get("per_kind", {}).items()]
     rows += [(f"family: {f}", r) for f, r in summary["per_family"].items()]
     for name, r in rows:
         lines.append(

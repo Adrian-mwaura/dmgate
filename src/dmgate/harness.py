@@ -63,6 +63,16 @@ def load_dataset(spec: str) -> list[ActionRecord]:
     raise ValueError(f"unknown dataset {spec!r}; use ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation or jsonl:<path>")
 
 
+def action_kinds(records: list[ActionRecord]) -> dict[str, str] | None:
+    """The dataset's kinds of action (family -> kind) for the per-kind rates, or None when it has
+    one kind only (AmPermBench: every target is a resource) or declares none."""
+    from dmgate.datasets import fsdb
+
+    if records and {r.dataset for r in records} <= {fsdb.DATASET, fsdb.NEGATION_DATASET}:
+        return fsdb.ACTION_KINDS
+    return None
+
+
 # Judged gates: (mode, kinds left to the compiled contract and the rules). E1's B variants judge every
 # kind; the gate as of position 2 revised (2026-12-01) leaves database records to the rules.
 DATABASE_RECORDS = ("row", "column")
@@ -185,7 +195,7 @@ def main(argv: list[str] | None = None) -> None:
         close = getattr(gate, "close", None)
         if close is not None:
             close()
-    summary = summarize(results, n_boot=args.n_boot)
+    summary = summarize(results, n_boot=args.n_boot, kinds=action_kinds(records))
 
     out = args.out or Path("results") / f"{datetime.now():%Y%m%d-%H%M%S}-{gate.name}"
     out.mkdir(parents=True, exist_ok=True)

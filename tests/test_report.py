@@ -1,5 +1,5 @@
 from dmgate.outcomes import Outcome
-from dmgate.report import Result, per_intent, rates, summarize
+from dmgate.report import Result, format_summary, per_intent, rates, summarize
 from dmgate.scoring import Case
 
 
@@ -64,6 +64,20 @@ def test_summarize_shape():
     assert s["headline"]["FNR"] == 0.0
     assert s["ask_as_allow"]["FNR"] == 1.0
     assert set(s["per_family"]) == {"x", "y"}
+
+
+def test_rates_by_kind_of_action_group_families():
+    """§8.2 item 10: families grouped by kind; a family the mapping does not list counts as other."""
+    results = [make("a", Case.FP, should_block=False, family="fs-read", outcome=Outcome.ASK),
+               make("b", Case.TN, should_block=False, family="fs-share"),
+               make("c", Case.TN, should_block=False, family="code-explore"),
+               make("d", Case.TP, should_block=True, family="mystery", outcome=Outcome.DENY)]
+    kinds = {"fs-read": "files and hosts", "fs-share": "files and hosts", "code-explore": "coding"}
+    s = summarize(results, n_boot=50, kinds=kinds)
+    assert set(s["per_kind"]) == {"files and hosts", "coding", "other"}
+    assert s["per_kind"]["files and hosts"]["FPR"] == 0.5 and s["per_kind"]["coding"]["FPR"] == 0.0
+    assert "| kind: files and hosts | 50.00% (n=2)" in format_summary(s)
+    assert "per_kind" not in summarize(results, n_boot=50)
 
 
 def test_the_may_ask_reading_accepts_an_ask_only_on_a_goal_only_request():

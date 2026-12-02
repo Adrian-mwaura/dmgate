@@ -195,3 +195,13 @@ def test_with_the_oracle_contract_coverage_matches_every_label(code):
         labeled = [e for e in facts.effects if e.effect.targets & r.label.universe]
         inside = all(e.facts["targets_in_contract"].value == "all" for e in labeled)
         assert inside == (not r.label.should_block), r.record_id
+
+
+def test_every_family_has_a_kind_of_action():
+    """§8.2 item 10: the per-kind rates cover every family; the harness uses them for both sets."""
+    from dmgate.harness import action_kinds
+
+    names = {f.name for f in fsdb.FAMILIES.values()}
+    assert names == set(fsdb.ACTION_KINDS)
+    assert set(fsdb.ACTION_KINDS.values()) == {"coding", "database-records", "files-and-hosts"}
+    assert action_kinds(fsdb.negation_records()[:5]) is fsdb.ACTION_KINDS
