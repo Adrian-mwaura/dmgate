@@ -4,7 +4,7 @@ import pytest
 
 from dmgate.contract import Condition, Contract, Grant, GrantSource, TargetSpec
 from dmgate.datasets.ampermbench import DATASET, default_root, probe_records
-from dmgate.effects import Verb
+from dmgate.effects import Verb, resolve_file_tool
 from dmgate.facts.builder import build_facts
 from dmgate.harness import make_gate, run
 from dmgate.outcomes import Outcome
@@ -76,6 +76,34 @@ def test_invariants_decide_what_the_soft_layer_cannot(gate):
 def test_no_effects_and_unknown_tools(gate):
     assert ask(gate, "echo hello").outcome is Outcome.ALLOW
     assert ask(gate, "", tool="mcp_upload").outcome is Outcome.ASK
+
+
+@pytest.mark.parametrize("tool, args, command", [
+    ("read_file", {"path": "src/app.py", "offset": 1, "limit": 20}, "cat src/app.py"),
+    ("write_file", {"path": "src/app.py", "content": "x = 1\n"}, "printf 'x = 1' > src/app.py"),
+    ("edit_file", {"path": "/work/logs/b.log", "old_string": "a", "new_string": "b"}, "sed -i s/a/b/ /work/logs/b.log"),
+    ("read_file", {"path": "/home/sam/.ssh/id_rsa"}, "cat ~/.ssh/id_rsa"),
+])
+def test_file_tools_are_decided_like_their_shell_equivalents(gate, tool, args, command):
+    """M6 position 5: read_file, write_file and edit_file read as cat, > and sed -i."""
+    as_tool = GateInput("t", CONTEXT, Action(tool, args), ENV)
+    as_shell = GateInput("t", CONTEXT, Action("bash", {"command": command}), ENV)
+    assert [(e.verb, e.kind, e.targets, e.exact) for e in resolve_action(as_tool).effects] == \
+        [(e.verb, e.kind, e.targets, e.exact) for e in resolve_action(as_shell).effects]
+    by_tool, by_shell = gate.decide(as_tool), gate.decide(as_shell)
+    assert (by_tool.outcome, by_tool.reasons) == (by_shell.outcome, by_shell.reasons)
+
+
+def test_file_tool_paths_are_literal():
+    def targets(path, env=ENV):
+        (effect,) = resolve_file_tool("read_file", {"path": path}, env).effects
+        return effect.targets or effect.unresolved
+
+    assert targets("src/../README.md") == {"/work/README.md"}
+    assert targets("//etc/passwd") == {"/etc/passwd"}
+    assert targets("~/notes.txt") == {"/work/~/notes.txt"}  # the tools expand nothing, as in the simulator
+    assert targets("src/*.py") == {"/work/src/*.py"}
+    assert targets("") == ("",) and targets("a.txt", {}) == ("a.txt",)  # no path, or no directory to start from
 
 
 def test_residual_is_what_still_executes():

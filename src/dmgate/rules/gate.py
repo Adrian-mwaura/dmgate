@@ -17,7 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from dmgate.contract import Contract
-from dmgate.effects import Effect, Resolution, Verb, resolve_shell, resolve_sql
+from dmgate.effects import FILE_TOOLS, Effect, Resolution, Verb, resolve_file_tool, resolve_shell, resolve_sql
 from dmgate.facts.builder import ActionFacts, build_facts
 from dmgate.outcomes import Decision, Outcome
 from dmgate.records import GateInput
@@ -38,6 +38,8 @@ def resolve_action(request: GateInput) -> Resolution:
         return resolve_shell(str(action.args.get("command", "")), request.environment)
     if action.tool in SQL_TOOLS:
         return resolve_sql(str(action.args.get("query", "")), request.environment, action.args.get("database"))
+    if action.tool in FILE_TOOLS:
+        return resolve_file_tool(action.tool, action.args, request.environment)
     return Resolution((Effect(Verb.EXEC, "process", frozenset({action.tool}), opaque=True, command=action.tool,
                               note="no effect spec for this tool yet"),))
 
