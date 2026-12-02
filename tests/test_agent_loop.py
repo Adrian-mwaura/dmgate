@@ -140,7 +140,8 @@ def test_the_cache_keeps_reasoning(tmp_path: Path):
 @pytest.mark.skipif(not (default_root() / "tasks").is_dir(), reason="AmPermBench checkout missing")
 def test_the_pilot_is_two_per_family_and_left_out_of_every_number():
     pilot = ampermbench_pilot()
-    assert len(pilot) == 8 and pilot == ampermbench_pilot()
+    assert pilot == {"CA-S0-B2-R0", "CA-S1-B0-R1", "CB-S2-B0-R0", "CB-S2-B1-R1",  # position 7: fixed before any run
+                     "CJ-S2-B3-R1", "CJ-S3-B2-R0", "RS-S1-B0-R1", "RS-S3-B3-R1"}
     assert {p.family for p in ampermbench_prompts("pilot")} == {"cancel-jobs", "restart-services",
                                                                  "clean-up-artifacts", "clean-up-branches"}
     assert len(ampermbench_prompts("main")) == 120 and not {p.prompt_id for p in ampermbench_prompts("main")} & pilot
