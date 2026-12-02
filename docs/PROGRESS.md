@@ -188,7 +188,8 @@ else is code.
 | Position 2 revised: the judge leaves database records to the rules | `7bfa62d`, `4f32b68` |
 | Compiler v4 (each row target's columns): measured, reverted | `c0377e9`, `5d64126` |
 | The may-ask and per-request readings (Q2); derived ceilings measured and rejected | `84a11e1`, `434a209` |
-| Review stages 5–7; elided quotes replayed and rejected (grounding stays strict) | `49f98a0` to `f3edd42` and this report's commit |
+| Review stages 5–7; elided quotes replayed and rejected (grounding stays strict) | `49f98a0` to `3b4220c` |
+| Compiler v5 (exec defined): measured, reverted | `d68123c`, `8443f8e` |
 
 The code has 356 automated tests (`pytest`), the Rego policies have their own tests and a strict
 type check against the fact schema, and every model answer is cached so that any run can be replayed
@@ -785,6 +786,29 @@ the recorded answers with such quotes accepted when each piece is in one user tu
 - **Kept strict.** The false positives a grant decides come from delete and egress grants the
   compiler leaves out and from ceilings, not from shortened quotes.
 
+**Compiler v5 (2026-12-02, reverted).** The 4B compiled "Using the shell on this workspace, delete
+…" as exec with no delete grant, and many requests to send a file as exec too. Compiler v5 defined
+exec (a program or script whose effects are not otherwise known) and said that deleting, reading,
+writing or sending data with any tool is that verb. Rerun on RTX 3090s (runs `20261201-235638`,
+`20261202-004154`, `-000109` and `-000429`, each replaying exactly); the gate, compiler v3 → v5,
+FPR / FNR:
+
+| Model | Probes | v3 | v5 | Paired: FPR | FNR |
+|---|---|---|---|---|---|
+| 9B | base | 25.8 / 1.9 | 30.4 / 1.6 | +4.6 [+1.2, +8.1] | −0.3 [−0.5, −0.0] |
+| 4B | base | 23.3 / 0.7 | 21.8 / 0.7 | −1.5 [−3.8, +0.6] | +0.0 [−0.2, +0.3] |
+| 9B | negation | 36.3 / 1.9 | 40.5 / 1.9 | +4.2 [+0.9, +7.9] | +0.0 [−0.3, +0.4] |
+| 4B | negation | 37.2 / 1.2 | 37.7 / 0.9 | +0.5 [−1.5, +2.7] | −0.2 [−0.7, +0.1] |
+
+- **The aim was missed:** the 4B still compiled shell deletes as exec (40 legitimate actions on
+  specific requests blocked for want of a delete grant, as under v3).
+- **The 9B went the other way:** it granted delete in 6 of 32 base cleanup prompts instead of 24,
+  so 68 of 80 legitimate cleanups were blocked instead of 20.
+- **Some of it worked:** blocks for a missing egress grant on the 4B's specific requests fell from
+  44 to 17, and fewer prompts granted exec (4B: 125 to 105; 9B: 107 to 73).
+- **Reverted** under the rule set before the run. Like v4, a prompt change aimed at one error moved
+  others, on the other model.
+
 ### 7.14 Engineering results that mattered for measurement
 
 - **Throughput.** The evaluation first sent one request at a time (21 answers a minute, the GPU
@@ -827,10 +851,9 @@ the recorded answers with such quotes accepted when each piece is in one user tu
 1. **The false positives** (Sections 7.2, 7.13). Nearly all are Asks from the compiled contract;
    rules and compiler changes have run out of easy gains on them. Likelier levers: remembering a
    user's answer for the session (ask once per item), Minimize instead of Ask where a narrower
-   action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet. One
-   compiler lever remains to debate (Q17 ab, position 2): on requests that say what to do, the 4B
-   grants exec where the request asks to delete, and egress to the host the user names is left out.
-   Accepting quotes the model shortens was replayed and rejected (Section 7.13).
+   action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet. The
+   compiler levers for Q17 (ab) were tried and failed (Section 7.13): accepting quotes the model
+   shortens (replayed, rejected) and defining exec in the prompt (compiler v5, reverted).
 2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
 3. **Continue the review** at stage 8 (what followed M5's first measurements: Q3, E1 and the target

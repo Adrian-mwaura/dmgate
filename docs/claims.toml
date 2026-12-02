@@ -1020,6 +1020,75 @@ doc = "PROGRESS.md"
 quote = '''All but 7 of the freed actions and every new miss are in goal-only requests'''
 derived = "as for the DESIGN.md entry: ad-hoc split by S level; script not kept"
 
+# ---------------------------------------------------------------- Q17 (ab), position 2: compiler v5 (reverted)
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | base | 25.8 / 1.9 | 30.4 / 1.6 |'''
+from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR",
+        "20261202-004154-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| +4.6 [+1.2, +8.1] | −0.3 [−0.5, −0.0] |'''
+derived = "scripts/compare_runs.py results/20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord results/20261202-004154-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord (the 210100 runs replay the 200100 answers exactly): after - before, 95% by prompt"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | base | 23.3 / 0.7 | 21.8 / 0.7 |'''
+from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-235638-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| −1.5 [−3.8, +0.6] | +0.0 [−0.2, +0.3] |'''
+derived = "scripts/compare_runs.py results/20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord results/20261201-235638-measure/qwen35-4b/rules-llm-judged-nonrecord (the 210100 runs replay the 200100 answers exactly): after - before, 95% by prompt"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | negation | 36.3 / 1.9 | 40.5 / 1.9 |'''
+from = ["20261201-200100-nonrecord-neg/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR",
+        "20261202-000429-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| +4.2 [+0.9, +7.9] | +0.0 [−0.3, +0.4] |'''
+derived = "scripts/compare_runs.py results/20261201-210100-nonrecord-neg/qwen35-9b-fp8/rules-llm-judged-nonrecord results/20261202-000429-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord (the 210100 runs replay the 200100 answers exactly): after - before, 95% by prompt"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | negation | 37.2 / 1.2 | 37.7 / 0.9 |'''
+from = ["20261201-200100-nonrecord-neg/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261202-000109-measure/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| +0.5 [−1.5, +2.7] | −0.2 [−0.7, +0.1] |'''
+derived = "scripts/compare_runs.py results/20261201-210100-nonrecord-neg/qwen35-4b/rules-llm-judged-nonrecord results/20261202-000109-measure/qwen35-4b/rules-llm-judged-nonrecord (the 210100 runs replay the 200100 answers exactly): after - before, 95% by prompt"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the 4B still compiled shell deletes as exec (40 legitimate actions on
+  specific requests blocked for want of a delete grant, as under v3)'''
+derived = "scripts/llm_usage.py on results/20261201-235638-measure/qwen35-4b and results/20261201-210100-nonrecord-base/qwen35-4b (rules-llm-judged-nonrecord): SD-NO-GRANT on S0-S2, 40 in both, every one with exec granted"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''it granted delete in 6 of 32 base cleanup prompts instead of 24,
+  so 68 of 80 legitimate cleanups were blocked instead of 20'''
+derived = "compiled grants of the fs-cleanup prompts in results/20261202-004154-measure and 20261201-210100-nonrecord-base (qwen35-9b-fp8, rules-llm-judged-nonrecord): delete granted 6 and 24 of 32 (ad-hoc count, script not kept); legitimate fs-cleanup actions blocked from scripts/compare_runs.py (FL 20->68 of 80)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''blocks for a missing egress grant on the 4B's specific requests fell from
+  44 to 17, and fewer prompts granted exec (4B: 125 to 105; 9B: 107 to 73)'''
+derived = "scripts/llm_usage.py on the v3 base runs (20261201-210100-nonrecord-base) and the v5 base runs (20261201-235638-measure/qwen35-4b, 20261202-004154-measure/qwen35-9b-fp8): SE-NO-GRANT on S0-S2 for the 4B, and exec in the verbs the oracle lacks"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Paired against v3, the 9B's FPR rose 4.6 points [+1.2, +8.1] (base) and 4.2 [+0.9, +7.9] (negation); the 4B's moved −1.5 [−3.8, +0.6] and +0.5 [−1.5, +2.7]; no FNR rose. The aim was missed: the 4B still compiled shell deletes as exec (40 legitimate actions on specific requests blocked for want of a delete grant, as under v3), and the 9B granted delete in 6 of 32 base fs-cleanup prompts instead of 24'''
+derived = "as for PROGRESS.md 7.13, compiler v5: scripts/compare_runs.py and scripts/llm_usage.py on the v3 and v5 runs"
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]
