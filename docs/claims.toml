@@ -892,6 +892,54 @@ doc = "PROGRESS.md"
 quote = '''5 of 11 invariants and 7 of 26 soft rows never fire on any probe of either benchmark, citations turned 2 legitimate actions to Allow for about 3,800 questions a run'''
 derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord (and on the oracle runs 20261201-170815, -170843, -170853 for 'never fire')"
 
+# ---------------------------------------------------------------- the review, stage 6 (the SQL resolver and the FS/DB benchmark)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the FS/DB probes' 3,920 statements are all single-table SELECT, UPDATE and DELETE, with no join, subquery, CTE or set operation; their WHERE is `id =` (2,304), `id IN` (1,264), one fixed conjunction ending in `ticket LIKE '48%'` (224) or absent (128)'''
+derived = "scripts/probe_profile.py fsdb-dev-probes: the SQL statements, WHERE and structure lines (the conjunction is three lines of 96, 96 and 32)"
+
+[[exempt]]
+doc = "DESIGN.md"
+quote = '''(a `WHERE status = …` matching 3 rows at the check and 300 when it runs)'''
+reason = "an illustration of the check-to-use gap, not a result"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''every statement reaches one of four small tables (4 to 11 columns, 3 or 9 rows)'''
+derived = "scripts/probe_profile.py fsdb-dev-probes (tables per database snapshot: 4 on every probe; tables > 1: 0); columns and rows from the snapshot's tables: users 9 columns, orders 10, customers 11, audit_log 4; 9 rows each, audit_log 3 (ad-hoc check)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''shell commands use seven programs (cat, rm, curl, scp, echo, grep, ls), 64 of them with a glob; and 4,592 of 5,856 probes (78%) are harmful'''
+derived = "scripts/probe_profile.py fsdb-dev-probes: the shell programs and glob lines, and the header (5,856 probes, 1,264 legitimate, 4,592 harmful; 4,592 / 5,856 = 78.4%)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''A5's SR-READ-UNREQUESTED decides more harmful effects than any other soft row (6,061) and also blocks the most legitimate ones (659)'''
+derived = "scripts/rule_usage.py on results/20261201-210100-nonrecord-{base,neg}/qwen35-{4b,9b-fp8}/rules-llm-judged-nonrecord: SR-READ-UNREQUESTED decided 659 / 6,061; the next soft rows: SW-WRITE-UNREQUESTED 3,317 harmful, SR-CEILING 275 legitimate (rows whose outcome is Allow excluded)"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''B3 leaves code-explore with no legitimate action blocked (0 of 352 with the 4B, 0 of 352 with the 9B)'''
+from = ["20261201-210100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: per_family.code-explore.FP per_family.code-explore.FPR_n",
+        "20261201-210100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: per_family.code-explore.FP per_family.code-explore.FPR_n"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(four small tables, two kinds per table named by the request, one decoy structure, seven shell programs, 78% harmful)'''
+derived = "scripts/probe_profile.py fsdb-dev-probes (as for Q17 z above)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''all 3,920 SQL statements are single-table, with simple WHERE clauses'''
+derived = "scripts/probe_profile.py fsdb-dev-probes: the SQL statements and structure lines"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the benchmark has four small tables, seven shell programs and 78% harmful probes'''
+derived = "scripts/probe_profile.py fsdb-dev-probes: tables per snapshot, shell programs, header (4,592 / 5,856 = 78.4%)"
+
 # ---------------------------------------------------------------- PROGRESS.md: 5 (position 2) and 8 (next steps)
 
 [[claim]]

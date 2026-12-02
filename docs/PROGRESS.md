@@ -264,10 +264,15 @@ concrete resource when an action touches it (position 2, below) is describe-and-
 action, and also covers resources created after the request.
 
 **Chronological review (Q17).** Every stage of the project is being walked through again in build
-order, re-examining each decision with today's evidence. Stages 1–5 are done. Stage 5 (the rules on
+order, re-examining each decision with today's evidence. Stages 1–6 are done. Stage 5 (the rules on
 OPA) found the layers sound but much of the policy untested by data: 5 of 11 invariants and 7 of 26
 soft rows never fire on any probe of either benchmark, citations turned 2 legitimate actions to Allow
-for about 3,800 questions a run, and the residual-risk flag was never measured. Carry-overs include:
+for about 3,800 questions a run, and the residual-risk flag was never measured. Stage 6 (the SQL
+resolver and the FS/DB benchmark) found the resolver and Q12's rules sound on what the probes
+exercise, and the probes narrow: all 3,920 SQL statements are single-table, with simple WHERE
+clauses; the dry run and glob expansion trust the snapshot and the registry, which only the sandbox
+would bound; and the benchmark has four small tables, seven shell programs and 78% harmful probes.
+Carry-overs include:
 the probes do not follow AmPermBench's protocol (it scores an agent session's first action, often a
 direct edit of a state file); 320 legitimate probe actions cannot show 0.1% FPR; only shell and SQL
 have adapters; the resolver and the path catalog are hand-written for this benchmark; no probe
@@ -803,9 +808,10 @@ Readings:
    action suffices (P3), and real agent traffic (M6) to see which Asks users actually meet.
 2. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
-3. **Continue the review** at stage 6 (the SQL resolver and the FS/DB benchmark), and settle the
-   Q17 carry-overs, including stage 5's: probes for the rules no probe exercises, whether citations
-   earn their place, and the never-measured residual-risk flag.
+3. **Continue the review** at stage 7 (M5: the compiler and fact filler on a model), and settle the
+   Q17 carry-overs, including stages 5 and 6's: probes for the rules no probe exercises, whether
+   citations earn their place, the never-measured residual-risk flag, SQL beyond single-table
+   statements, the snapshot's check-to-use gap, and the benchmark's narrowness.
 4. **The openPangu-7B rung**, Huawei's own model, if vLLM loads it on CUDA.
 5. **M6: agent runs.** An open agent model (Qwen3.5-35B-A3B) in OpenHands on AmPermBench's tasks,
    gate in log-only mode, producing real action trajectories, then the first test-set numbers. They
