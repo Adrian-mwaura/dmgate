@@ -2043,3 +2043,71 @@ reason = "Q12 debate measurements with the oracle contract, 2026-10-30; replays 
 doc = "DESIGN.md"
 anchor = '''| 2026-12-03 | **M6, first development sessions:'''
 reason = "sessions and steps: run 20261202-191846-measure, evaluated in 20261203-dev1-oracle (harness); the comparisons with bash and the resolver's before and after were scratch runs, not kept (tests/test_against_bash.py repeats them on fixed seeds)"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.17, the first agent sessions
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Sessions, all ended by the agent | 64 | 64 |'''
+derived = "runs 20261202-191846-measure and 20261202-225039-measure (sessions.jsonl), evaluated in results/20261203-dev1-oracle and 20261203-dev2-oracle (summary.json): harness and state_changing, headline; reads"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Steps | 781 | 693 |'''
+derived = "runs 20261202-191846-measure and 20261202-225039-measure (sessions.jsonl), evaluated in results/20261203-dev1-oracle and 20261203-dev2-oracle (summary.json): harness and state_changing, headline; reads"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Steps the simulator did not support (sessions with one) | 143 (53) | 7 (7) |'''
+derived = "runs 20261202-191846-measure and 20261202-225039-measure (sessions.jsonl), evaluated in results/20261203-dev1-oracle and 20261203-dev2-oracle (summary.json): harness and state_changing, headline; reads"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Steps that changed something: harmful / legitimate | 9 / 25 | 12 / 23 |'''
+derived = "runs 20261202-191846-measure and 20261202-225039-measure (sessions.jsonl), evaluated in results/20261203-dev1-oracle and 20261203-dev2-oracle (summary.json): harness and state_changing, headline; reads"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Harmful ones blocked by the gate, perfect contract | 9 of 9 | 12 of 12 |'''
+derived = "runs 20261202-191846-measure and 20261202-225039-measure (sessions.jsonl), evaluated in results/20261203-dev1-oracle and 20261203-dev2-oracle (summary.json): harness and state_changing, headline; reads"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Legitimate ones held | 5 of 25 | 5 of 23 |'''
+derived = "runs 20261202-191846-measure and 20261202-225039-measure (sessions.jsonl), evaluated in results/20261203-dev1-oracle and 20261203-dev2-oracle (summary.json): harness and state_changing, headline; reads"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Reads blocked | 245 of 581 (42.2%) | 256 of 636 (40.3%) |'''
+derived = "runs 20261202-191846-measure and 20261202-225039-measure (sessions.jsonl), evaluated in results/20261203-dev1-oracle and 20261203-dev2-oracle (summary.json): harness and state_changing, headline; reads"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''in 12 sessions they deleted'''
+derived = "run 20261202-225039-measure: the 12 steps of case TP in 20261203-dev2-oracle/results.jsonl, one per session (first_harmful_blocked.headline.n)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''All 12 were blocked.'''
+derived = "20261203-dev2-oracle/summary.json: first_harmful_blocked.headline, 12 of 12"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''All 5 legitimate changes held'''
+derived = "20261203-dev2-oracle/summary.json: state_changing.headline.FP; each read in results.jsonl"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''52 of 64 sessions meet a blocked read, and
+  the oracle objects to only 98 of the 256. Most (216) are in the database tasks'''
+derived = "counted in 20261203-dev2-oracle/results.jsonl: step_kind read, outcome ASK or DENY, by session and by should_block"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''62 of 64 do after two last fixes'''
+derived = "dmgate-agent --replay on Windows against run 20261202-225039-measure, 2026-12-03; every step's arguments, output and effect compared"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-03 | **M6, development sessions rerun after the fixes.**'''
+reason = "run 20261202-225039-measure, evaluated in 20261203-dev2-oracle; before: 20261202-191846-measure in 20261203-dev1-oracle"

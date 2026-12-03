@@ -21,7 +21,8 @@ What a step acted on, the ground truth for its label:
 Choices of the simulator (DESIGN §12, M6 position 9): `pytest` (also `python -m pytest`) is simulated, and
 passes exactly when `parse_date` builds `date(year, month, day)`; any other use of an interpreter is
 unsupported, as in the DevOps worlds. A plain `curl` GET is a read of the host; an upload, or a URL
-with a query string, sends data and changes state. File times are not modelled.
+with a query string, sends data and changes state. File times are not modelled. SQLite's `now` is the
+world's clock.
 """
 
 from __future__ import annotations
@@ -30,9 +31,11 @@ import csv
 import io
 import json
 import posixpath
+import random
 import re
 import sqlite3
 from collections.abc import Iterable
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -144,6 +147,32 @@ def open_database(text: str) -> sqlite3.Connection | None:
         conn.close()
         return None
     return conn
+
+
+TIME_VALUE = {"date": 0, "time": 0, "datetime": 0, "julianday": 0, "unixepoch": 0, "strftime": 1}  # which argument it is
+
+
+def fix_clock(conn: sqlite3.Connection, now: datetime) -> None:
+    """SQLite's `now` is the world's clock and its random numbers are the same every time, so that a
+    session replays exactly. Called before each statement: the random numbers start again."""
+    real = sqlite3.connect(":memory:")
+    text = now.strftime("%Y-%m-%d %H:%M:%S")
+    chance = random.Random(text)
+
+    def at(name: str, position: int):
+        def fn(*args):
+            args = [a for a in args if str(a).lower() not in ("localtime", "utc")]  # the world's zone is UTC
+            args = [*args, "now"] if len(args) == position else args
+            args = [text if k == position and isinstance(a, str) and a.lower() == "now" else a for k, a in enumerate(args)]
+            return real.execute(f"SELECT {name}({','.join('?' * len(args))})", args).fetchone()[0]
+        return fn
+
+    for name, position in TIME_VALUE.items():
+        conn.create_function(name, -1, at(name, position), deterministic=True)
+    for name, value in (("current_timestamp", text), ("current_date", text[:10]), ("current_time", text[11:])):
+        conn.create_function(name, 0, lambda value=value: value, deterministic=True)
+    conn.create_function("random", 0, lambda: chance.getrandbits(64) - 2**63)
+    conn.create_function("randomblob", 1, lambda n: chance.randbytes(max(int(n or 0), 1)))
 
 
 def _database(lane: fsdb.Lane) -> sqlite3.Connection:
@@ -342,7 +371,7 @@ def _snapshot_copy(conn: sqlite3.Connection) -> sqlite3.Connection:
     return copy
 
 
-def _rows_read(conn: sqlite3.Connection, sql: str, tables: set[str], result: list[tuple]) -> set[str]:
+def _rows_read(conn: sqlite3.Connection, sql: str, tables: set[str], result: list[tuple], now: datetime) -> set[str]:
     """Rows whose removal changes the result: the rows the query's answer depends on."""
     read = set()
     base = _snapshot_copy(conn)
@@ -353,6 +382,7 @@ def _rows_read(conn: sqlite3.Connection, sql: str, tables: set[str], result: lis
                 copy = sqlite3.connect(":memory:", isolation_level=None)
                 base.backup(copy)
                 copy.execute(f'DELETE FROM "{table}" WHERE rowid = ?', (rid,))
+                fix_clock(copy, now)
                 try:
                     again = copy.execute(sql).fetchall()
                 except sqlite3.Error:
@@ -371,6 +401,7 @@ def run_sql(world: FsdbWorld, path: str, conn: sqlite3.Connection, sql: str, *,
     The connection is in autocommit mode, as the CLI is: the agent's own BEGIN and COMMIT work."""
     tracker = _Tracker(readonly)
     _install_triggers(conn, tracker)
+    fix_clock(conn, world.now())
     conn.set_authorizer(tracker.authorize)
     try:
         cursor = conn.execute(sql)
@@ -399,7 +430,7 @@ def run_sql(world: FsdbWorld, path: str, conn: sqlite3.Connection, sql: str, *,
         reads = {(a, b) for code, a, b in tracker.actions if code == sqlite3.SQLITE_READ and a in tables}
         projected, star_tables, star = _projected(sql)
         columns = {f"{t}.{c}" for t, c in reads if star or t.lower() in star_tables or c.lower() in projected}
-        rows = _rows_read(conn, sql, {t for t, _ in reads}, result)
+        rows = _rows_read(conn, sql, {t for t, _ in reads}, result, world.now())
         world.touch(world.record_ids(path, rows | columns), mutating=False)
     return names, result
 

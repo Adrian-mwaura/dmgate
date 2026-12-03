@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from dmgate.agent import files
-from dmgate.agent.commands import command
+from dmgate.agent.commands import command, date_text
 from dmgate.agent.regex import compile_regex
 from dmgate.agent.shell import Shell, Unsupported
 from dmgate.agent.world import Output
@@ -250,8 +250,8 @@ class Parser:
             if m["escape"]:
                 return escapes.get(m["escape"], m[0])
             if m["time"]:
-                times = {"@": f"{int(when.timestamp())}.0000000000", "S": f"{when.second:02d}.0000000000", "+": ""}
-                return times.get(m["time"]) or when.strftime(f"%{m['time']}")
+                times = {"@": "%s", "+": "%Y-%m-%d+%T", "S": "%S", "T": "%T", "X": "%T"}  # the ones with a fraction
+                return date_text(when, times[m["time"]]) + ".0000000000" if m["time"] in times else date_text(when, f"%{m['time']}")
             if m["field"] not in fields:
                 raise Unsupported(f"find -printf %{m['field']}")
             text = str(fields[m["field"]])

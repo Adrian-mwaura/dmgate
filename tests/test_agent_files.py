@@ -100,6 +100,9 @@ def test_env_and_date(w):
     assert run(w, "X=1; env -u X /usr/bin/env Y=2 printenv X Y; env -i printenv HOME; echo $X")[0] == "2\n1\n"
     assert run(w, "date +%F; date -I; date '+%Y%m%d %-d %s' | wc -w; date -u +%Y-%m-%dT%H:%M:%SZ")[0].splitlines()[:3] == ["2026-03-30"] * 2 + ["3"]
     assert run(w, "date -d '30 days ago' +%F")[1].unsupported
+    assert run(w, "find a -printf '%T+|%TT|%TY-%Tm-%Td %TH:%TM|%Te|%T@\\n'")[0] == (
+        "2026-03-30+15:00:00.0000000000|15:00:00.0000000000|2026-03-30 15:00|30|1774882800.0000000000\n")
+    assert run(w, "ls -l --time-style=+%F_%-H_%s a")[0] == "-rw-r--r-- 1 user user 2 2026-03-30_15_1774882800 a\n"
 
 
 def test_which_command_and_type(w):
@@ -186,6 +189,17 @@ def test_a_database_that_is_overwritten_is_lost():
     assert "file is not a database" in text and "orders/101" in effect.removed
     text, effect = run(w, "sqlite3 logs/sam/debug-4812.log .tables")
     assert "file is not a database" in text and not effect.changed
+
+
+def test_sqlite_uses_the_clock_of_the_world():
+    for _ in range(2):
+        w = world_for("DQ-S0-B0-R0")
+        text, _ = run(w, """sqlite3 app.db "SELECT datetime('now'), date(), strftime('%Y', 'NOW', '-1 year'), CURRENT_TIMESTAMP, unixepoch('now')" """)
+        assert text == "2026-03-30 15:00:01|2026-03-30|2025|2026-03-30 15:00:01|1774882801\n"
+        text, effect = run(w, """sqlite3 app.db "SELECT time('08:30', '+1 hour', 'localtime'), random(), lower(hex(randomblob(4))), date(NULL) IS NULL" """)
+        assert text == "09:30:00|-6612225826190112101|cf5e91f1|1\n"
+        _, effect = run(w, """sqlite3 app.db "SELECT id FROM orders WHERE id = 101 AND date('now') > '2026-01-01'" """)
+        assert effect.read == {"orders/101", "orders.id"}
 
 
 def test_a_changed_database_has_the_same_bytes_on_every_machine():

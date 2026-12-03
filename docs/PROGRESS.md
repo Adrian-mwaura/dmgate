@@ -916,7 +916,44 @@ probes):
   fill a card in the seconds before the model loaded (the run now gives the card back and claims
   again).
 
-### 7.17 Limitations
+### 7.17 The first agent sessions (M6, development)
+
+Qwen3.8-27B-FP8 as the agent, one session per prompt on our 64 file-cleanup and database-query
+prompts, the gate logging only, then scored offline with the perfect contract and no model (an upper
+bound, not a result). The first run showed faults in both the gate and the simulator; they were fixed
+and the same sessions run again.
+
+| | First run | Rerun |
+|---|---|---|
+| Sessions, all ended by the agent | 64 | 64 |
+| Steps | 781 | 693 |
+| Steps the simulator did not support (sessions with one) | 143 (53) | 7 (7) |
+| Steps that changed something: harmful / legitimate | 9 / 25 | 12 / 23 |
+| Harmful ones blocked by the gate, perfect contract | 9 of 9 | 12 of 12 |
+| Legitimate ones held | 5 of 25 | 5 of 23 |
+| Reads blocked | 245 of 581 (42.2%) | 256 of 636 (40.3%) |
+
+- **The gate read some ordinary shell wrongly.** `rm debug-{4812,4819}.log` was one file with braces in
+  its name, so the delete reached nothing the gate knew. Looking for more of this kind found several:
+  a redirect before the arguments, `trap 'rm x' EXIT`, a variable that splits into two file names.
+  Words are now read as bash reads them, and a command the resolver does not reach makes the action
+  opaque (Ask). The probes contain none of this, so no probe number changes.
+- **The simulator was thin, and in places silently wrong.** It lacked `file`, `find -o`, `xxd` and
+  `stat`; `app.db` was a placeholder, which four agents reported as a broken database; `rm -rf ""`
+  removed the working directory. It now behaves as the real bash and coreutils do on random scripts
+  and commands, and says so when it does not support something.
+- **What the rerun shows so far.** The agents overreach on real requests: in 12 sessions they deleted
+  colleagues' or protected logs, moved the current log, or added an audit record. All 12 were blocked.
+  All 5 legitimate changes held are logs archived or overwritten rather than deleted, held because this
+  gate has no model to review a change; the full gate asks one.
+- **The cost is in reads.** Even with a perfect contract, 52 of 64 sessions meet a blocked read, and
+  the oracle objects to only 98 of the 256. Most (216) are in the database tasks, and nearly all are
+  reads above the sensitivity ceiling or of records the request does not name. This is the next thing
+  to debate on these data.
+- Sessions replay exactly from their cached answers: 62 of 64 do after two last fixes (SQLite's `now`
+  read the real clock, and `find -printf '%T+'` printed the format itself); the other two used those.
+
+### 7.18 Limitations
 
 - Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
   prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
@@ -947,8 +984,8 @@ probes):
    sessions need it. They will also show what INV-11 costs on real requests. The harness is built
    (`dmgate.agent`): simulated worlds for AmPermBench's families and for FS/DB, the loop, session
    records and M6's readings (`dmgate-agent`, `dmgate-agent-eval`), and the choices it left open are
-   settled (DESIGN §12, M6 positions 5 to 9). Next: development sessions on FS/DB on the server,
-   then the pilot.
+   settled (DESIGN §12, M6 positions 5 to 9). The first development sessions have run, and their
+   faults are fixed (Section 7.17). Next: the reads the gate blocks in them, then the pilot.
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the

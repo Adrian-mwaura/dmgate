@@ -12,7 +12,7 @@ import re
 import zlib
 from collections.abc import Iterator
 
-from dmgate.agent.commands import command, has, options, value
+from dmgate.agent.commands import command, date_text, has, options, value
 from dmgate.agent.shell import Shell, Unsupported
 from dmgate.agent.world import NOWHERE, Output, ToolError, World, as_bytes
 
@@ -117,8 +117,7 @@ def ls(sh: Shell, argv: list[str], stdin: str) -> Output:
     style = "full-iso" if has(opts, "full-time") else value(opts, "time-style", "locale")
     if not style.startswith("+") and style not in TIME_STYLES:
         return Output("", f"ls: invalid argument ‘{style}’ for ‘time style’\n", 2)
-    stamp = (style[1:] if style.startswith("+") else TIME_STYLES[style]).replace("%e", f"{world.start_time.day:2d}")
-    stamp = world.start_time.strftime(stamp)
+    stamp = date_text(world.start_time, style[1:] if style.startswith("+") else TIME_STYLES[style])
     size = human if has(opts, "h") else str
     order = {"size": "S", "none": "U", "extension": "X", "time": "t"}.get(value(opts, "sort", ""), "")
     order = next((k for k, _ in reversed(opts) if k in "SUXt"), order)

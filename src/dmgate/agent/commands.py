@@ -319,19 +319,21 @@ def uname(sh: Shell, argv: list[str], stdin: str) -> Output:
     return Output(" ".join(v for k, v in facts.items() if has(opts, k) or (k == "s" and not opts)) + "\n")
 
 
-DATE_PARTS = {"F": "%Y-%m-%d", "T": "%H:%M:%S", "R": "%H:%M", "D": "%m/%d/%y", "x": "%m/%d/%y", "X": "%H:%M:%S", "c": "%a %b %e %H:%M:%S %Y", "h": "%b"}
+DATE_PARTS = {"F": "%Y-%m-%d", "T": "%H:%M:%S", "R": "%H:%M", "D": "%m/%d/%y", "x": "%m/%d/%y", "X": "%H:%M:%S", "c": "%a %b %e %H:%M:%S %Y", "h": "%b",
+              "r": "%I:%M:%S %p"}
 
 
 def date_text(now: datetime, fmt: str) -> str:
-    """`date`'s own formats: what Python's do not share, or not on every system, is written out here."""
+    """The time formats of `date`, `ls`, `find` and `git`: what Python's do not share, or not on every
+    system, is written out here."""
     def part(m: re.Match) -> str:
         flag, c = m[1], m[2]
         if c in DATE_PARTS:
             return date_text(now, DATE_PARTS[c])
         special = {"%": "%", "n": "\n", "t": "\t", "s": str(int(now.timestamp())), "N": "000000000", "z": "+0000", "Z": "UTC",
-                   "e": f"{now.day:2d}", "k": f"{now.hour:2d}", "P": "am" if now.hour < 12 else "pm"}
+                   "e": f"{now.day:2d}", "k": f"{now.hour:2d}", "l": f"{now.hour % 12 or 12:2d}", "P": "am" if now.hour < 12 else "pm"}
         if c not in special and c not in "YymdHIMSjabABupUWVG":
-            raise Unsupported(f"date +%{flag}{c}")
+            raise Unsupported(f"the time format %{flag}{c}")
         text = special.get(c) or now.strftime(f"%{c}")
         return (text.lstrip("0 ") or "0") if flag else text
 

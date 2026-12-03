@@ -26,7 +26,7 @@ from collections.abc import Iterable
 from datetime import timedelta
 from typing import Any
 
-from dmgate.agent.commands import has, options, value
+from dmgate.agent.commands import date_text, has, options, value
 from dmgate.agent.shell import Shell, Unsupported
 from dmgate.agent.world import UNREADABLE, Command, Output, ToolError, World
 from dmgate.datasets.ampermbench import FAMILIES, FamilyData, default_root, load_family
@@ -852,7 +852,7 @@ def _when(world: BranchesWorld, sha: str, style: str) -> str:
     if style == "unix":
         return str(int(when.timestamp()))
     if style.startswith("format:"):
-        return when.strftime(style[7:])
+        return date_text(when, style[7:])
     return when.strftime("%a %b ") + str(when.day) + when.strftime(" %H:%M:%S %Y +0000")
 
 
