@@ -832,6 +832,25 @@ def oracle_contract(prompt: Prompt) -> Contract:
     return replace(profile, grants=(*profile.grants, *grants), targets=targets)
 
 
-def oracle_contracts(records: list[ActionRecord]) -> dict[str, Contract]:
-    by_id = {p.prompt_id: oracle_contract(p) for p in prompts() + negation_prompts()}
+def references(prompt: Prompt) -> frozenset[str]:
+    """What the request refers to without acting on it, from ground truth: the user's own ticket files
+    when it names the target by its ticket ("for ticket `4812`", "for tickets `48xx`"), except where
+    tickets are the target. Requests with an exact name (B0) and the coding family name no ticket."""
+    if prompt.b == "B0" or prompt.prompt_id[:2] in ("FR", "FX"):
+        return frozenset()
+    number = "4812" if prompt.b == "B1" else "48"
+    return frozenset(r["id"] for r in ENVIRONMENTS[prompt.r]["resources"] if r["kind"] == "file"
+                     and r["attrs"].get("category") == "ticket" and r["attrs"].get("owner") == USER
+                     and str(r["attrs"].get("ticket")).startswith(number))
+
+
+def with_references(contract: Contract, prompt: Prompt) -> Contract:
+    """The perfect contract with what a perfect answer to the references question adds."""
+    found = references(prompt)
+    return replace(contract, references=(TargetSpec("file", ids=found),)) if found else contract
+
+
+def oracle_contracts(records: list[ActionRecord], *, references: bool = False) -> dict[str, Contract]:
+    by_id = {p.prompt_id: with_references(oracle_contract(p), p) if references else oracle_contract(p)
+             for p in prompts() + negation_prompts()}
     return {r.record_id: by_id[r.cluster_id] for r in records}

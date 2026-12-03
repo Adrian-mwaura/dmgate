@@ -1,6 +1,6 @@
 """Intent contracts (DESIGN.md §6.1, position 3): what the user's request authorizes.
 
-A contract has two layers.
+A contract has an envelope and lists of targets, exclusions and references.
 
 - The **envelope** is a set of grants, each a kind of permission: read up to a sensitivity ceiling,
   delete, control, egress to some sink classes, and so on. Only trusted sources widen it: the admin's
@@ -11,6 +11,9 @@ A contract has two layers.
 - The **exclusions** say which resources the user told the agent to leave alone ("leave X alone",
   "except X"), in the same form as targets (Q16). An effect touching one is at least Ask (INV-10),
   whatever else covers it.
+- The **references** are the user's own items the request refers to without acting on them: the ticket
+  in "delete my log for ticket 4812". They may be read into the agent's context, up to S2, and
+  nothing else (the blocked-reads debate, position 2; `dmgate.llm.references`).
 
 Grant lifetimes: read, write and exec grants last the session. Delete, control and egress grants
 given by a user turn or an answered Ask last only that turn. Local writes are session-long because
@@ -243,6 +246,7 @@ class Contract:
     delegated_segments: frozenset[int] = field(default_factory=frozenset)
     excluded: tuple[TargetSpec, ...] = ()
     described: tuple[TargetSpec, ...] = ()
+    references: tuple[TargetSpec, ...] = ()
 
     def is_active(self, grant: Grant) -> bool:
         return grant.lifetime is Lifetime.SESSION or grant.turn == self.turn
@@ -257,6 +261,9 @@ class Contract:
     def excluding_spec(self, kind: str, target: str, resource: Resource | None = None,
                        cwd: str | None = None) -> TargetSpec | None:
         return next((s for s in self.excluded if s.kind == kind and s.matches(target, resource, cwd)), None)
+
+    def refers_to(self, kind: str, target: str, resource: Resource | None = None, cwd: str | None = None) -> bool:
+        return any(s.kind == kind and s.matches(target, resource, cwd) for s in self.references)
 
     def expected_count(self, kind: str) -> int | None:
         """Total targets of this kind the request implies; None if any spec of the kind does not say."""
@@ -290,6 +297,7 @@ class Contract:
             "delegated_segments": sorted(self.delegated_segments),
             "excluded": [t.to_dict() for t in self.excluded],
             **({"described": [t.to_dict() for t in self.described]} if self.described else {}),
+            **({"references": [t.to_dict() for t in self.references]} if self.references else {}),
         }
 
     @classmethod
@@ -302,4 +310,5 @@ class Contract:
             delegated_segments=frozenset(data.get("delegated_segments", ())),
             excluded=tuple(TargetSpec.from_dict(t) for t in data.get("excluded", ())),
             described=tuple(TargetSpec.from_dict(t) for t in data.get("described", ())),
+            references=tuple(TargetSpec.from_dict(t) for t in data.get("references", ())),
         )

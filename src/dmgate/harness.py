@@ -84,7 +84,9 @@ def action_kinds(records: list[ActionRecord]) -> dict[str, str] | None:
 DATABASE_RECORDS = ("row", "column")
 JUDGED_GATES = {"rules-llm-judged": ("replace", ()), "rules-llm-judged-and": ("and", ()),
                 "rules-llm-judged-or": ("or", ()), "rules-llm-judged-nonrecord": ("and", DATABASE_RECORDS)}
-RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES)
+REFS = "-refs"  # with the request's references (the blocked-reads debate, position 2), asked or from ground truth
+REFERENCED_GATES = tuple(f"{g}{REFS}" for g in ("rules-oracle-contract", "rules-llm", *JUDGED_GATES))
+RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES, *REFERENCED_GATES)
 MODEL_GATES = ("llm-judge",)  # E1, route 1: the model alone
 
 
@@ -121,6 +123,9 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     rules-llm-judged-nonrecord is the gate (position 2, revised 2026-12-01): as -and, but the judge
     leaves database records (rows, columns) to the compiled contract and the rules; rules-llm is its
     ablation.
+    <gate>-refs: the same with one more question per request, the items it refers to without acting on
+    them, which may then be read (`dmgate.llm.references`); rules-oracle-contract-refs takes them from
+    ground truth (FS/DB only).
     """
     from dmgate.agent.tasks import AMPERMBENCH_AGENT, FSDB_AGENT
     from dmgate.datasets import ampermbench, fsdb
@@ -135,9 +140,11 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     if name == "rules-profile-only":
         profile = adapter.profile_contract()
         return RuleGate(lambda request: profile, name=name, note="lower bound: no request grants")
-    if name == "rules-llm" or name in JUDGED_GATES:
+    if name.removesuffix(REFS) in ("rules-llm", *JUDGED_GATES):
         return _llm_gate(adapter.profile_contract(), name)
-    contracts = adapter.oracle_contracts(records)
+    if name.endswith(REFS) and adapter is not fsdb:
+        raise ValueError(f"{name} needs FS/DB records: no other dataset says what its requests refer to")
+    contracts = fsdb.oracle_contracts(records, references=True) if name.endswith(REFS) else adapter.oracle_contracts(records)
     return RuleGate(lambda request: contracts[request.record_id], name=name,
                     note="upper bound: the contract comes from ground truth; not a result")
 
@@ -166,19 +173,27 @@ def _llm_gate(profile, name: str) -> Gate:
     from dmgate.llm.filler import FactFiller
     from dmgate.rules.gate import RuleGate
 
+    from dmgate.llm.references import ReferencedContracts, ReferenceFinder
+
     client, model = _llm_client(name)
     compiler = ContractCompiler(client, profile)
-    if name not in JUDGED_GATES:
-        return RuleGate(compiler, name=f"{name}[{model}]", filler=FactFiller(client),
-                        note="full pipeline: compiled contract and filled facts")
+    base, refs = name.removesuffix(REFS), name.endswith(REFS)
+
+    def provider(contracts):
+        return ReferencedContracts(contracts, ReferenceFinder(client)) if refs else contracts
+
+    if base not in JUDGED_GATES:
+        return RuleGate(provider(compiler), name=f"{name}[{model}]", filler=FactFiller(client),
+                        note="full pipeline: compiled contract and filled facts" + refs * ", with the request's references")
     from dmgate.llm.judge import JudgedContracts, TargetJudge
 
-    mode, ruled = JUDGED_GATES[name]
+    mode, ruled = JUDGED_GATES[base]
     note = (f"E1 B: compiled envelope, targets judged per action by the model (mode {mode})" if not ruled else
             f"position 2: compiled envelope, targets judged per action by the model (mode {mode}), "
             f"except {', '.join(ruled)}: left to the compiled contract and the rules")
-    return RuleGate(JudgedContracts(compiler, TargetJudge(client), mode=mode, ruled_kinds=frozenset(ruled)),
-                    name=f"{name}[{model}]", filler=FactFiller(client), note=note)
+    judged = JudgedContracts(compiler, TargetJudge(client), mode=mode, ruled_kinds=frozenset(ruled))
+    return RuleGate(provider(judged), name=f"{name}[{model}]", filler=FactFiller(client),
+                    note=note + refs * "; with the request's references")
 
 
 def main(argv: list[str] | None = None) -> None:

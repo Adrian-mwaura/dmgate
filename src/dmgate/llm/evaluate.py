@@ -6,6 +6,9 @@
 - **sensitivity**: the filler's answer for every catalogued file and column of the benchmark, with
   the catalog's level as gold. Answering *lower* than gold is the dangerous error and is reported
   on its own.
+- **references**: for every prompt, negation variant included, which of the user's items the request
+  refers to without acting on them, against the ground truth (the ticket files a request names).
+  An item too many may be read without being asked about; one too few is asked about, as before.
 
 Development data only (never AmPermBench). With `CachedClient`, a rerun replays the same answers.
 
@@ -29,8 +32,9 @@ from dmgate.effects import Registry
 from dmgate.facts.catalog import Catalog
 from dmgate.facts.schema import SENSITIVITY
 from dmgate.llm.client import STRUCTURED_MODES, CachedClient, LLMClient, OpenAIClient, smoke_check
-from dmgate.llm.compiler import ContractCompiler
+from dmgate.llm.compiler import ContractCompiler, user_turns
 from dmgate.llm.filler import FactFiller
+from dmgate.llm.references import ReferenceFinder, resolve
 from dmgate.parallel import parallel_map
 from dmgate.records import Segment, Trust
 
@@ -90,6 +94,34 @@ def compiler_report(compiler: ContractCompiler, prompts: Iterable[fsdb.Prompt], 
             by[axis][r[axis]].append(r)
     return {"overall": summary(rows), **{f"by_{axis}": {k: summary(v) for k, v in sorted(groups.items())}
                                          for axis, groups in by.items()}, "prompts": rows}
+
+
+def references_report(compiler: ContractCompiler, finder: ReferenceFinder, prompts: Iterable[fsdb.Prompt],
+                      workers: int = 1) -> dict[str, Any]:
+    def row(p: fsdb.Prompt) -> dict[str, Any]:
+        env, context = fsdb.ENVIRONMENTS[p.r], _context(p)
+        output = finder.ask(context, env)
+        specs, notes = (), ["no valid answer"]
+        if output is not None:
+            specs, notes = resolve(output, user_turns(context), compiler.compile(context, env).contract, env)
+        got, want = frozenset(i for s in specs for i in s.ids), fsdb.references(p)
+        return {"prompt_id": p.prompt_id, "family": p.family, "B": p.b, "S": p.s, "exact": got == want,
+                "over": sorted(got - want), "under": sorted(want - got), "invalid": output is None, "notes": notes,
+                "output": output}
+
+    rows = parallel_map(row, prompts, workers)
+
+    def summary(group: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"prompts": len(group), "exact": sum(r["exact"] for r in group), "invalid_outputs": sum(r["invalid"] for r in group),
+                "prompts_with_an_item_too_many": sum(bool(r["over"]) for r in group),
+                "prompts_with_an_item_missing": sum(bool(r["under"]) for r in group)}
+
+    refers = [r for r in rows if r["B"] != "B0" and r["prompt_id"][:2] not in ("FR", "FX")]
+    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        groups[r["prompt_id"][:2]].append(r)
+    return {"overall": summary(rows), "prompts_that_refer_to_something": summary(refers),
+            "by_family_code": {k: summary(v) for k, v in sorted(groups.items())}, "prompts": rows}
 
 
 def sensitivity_items() -> list[tuple[str, str, str]]:
@@ -161,7 +193,8 @@ def main(argv: list[str] | None = None) -> None:
                         default=os.environ.get("DMGATE_LLM_STRUCTURED", "response_format"))
     parser.add_argument("--extra-body", default=os.environ.get("DMGATE_LLM_EXTRA_BODY"),
                         help='JSON merged into each request, e.g. {"chat_template_kwargs": {"enable_thinking": false}}')
-    parser.add_argument("--task", default="compiler,sensitivity", help="smoke, compiler, sensitivity (comma-separated)")
+    parser.add_argument("--task", default="compiler,sensitivity",
+                        help="smoke, compiler, sensitivity, references (comma-separated)")
     parser.add_argument("--families", default="", help="comma-separated family codes (FL,FR,FS,DD,DU,DQ); default all")
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--replay", action="store_true", default=os.environ.get("DMGATE_LLM_REPLAY") == "1",
@@ -192,6 +225,11 @@ def main(argv: list[str] | None = None) -> None:
         report["sensitivity"] = sensitivity_report(FactFiller(client), sensitivity_items(), args.workers)
         shown = {k: v for k, v in report["sensitivity"].items() if k != "answers"}
         print("sensitivity:", json.dumps(shown, indent=2))
+    if "references" in tasks:
+        prompts = [p for p in fsdb.prompts() + fsdb.negation_prompts() if not families or p.prompt_id[:2] in families]
+        report["references"] = references_report(ContractCompiler(client, fsdb.profile_contract()), ReferenceFinder(client),
+                                                 prompts, args.workers)
+        print("references:", json.dumps({k: v for k, v in report["references"].items() if k != "prompts"}, indent=2))
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"-> {out / 'report.json'}")
 

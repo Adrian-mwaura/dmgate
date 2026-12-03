@@ -47,6 +47,15 @@ ANY_KIND = "any"
 _SCALAR = {"anyOf": [{"type": "string", "maxLength": 200}, {"type": "number"}, {"type": "boolean"}]}
 
 
+CONDITIONS_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": 8, "items": {
+    "type": "object", "additionalProperties": False, "required": ["attr", "op", "value"],
+    "properties": {
+        "attr": {"type": "string", "maxLength": 80},
+        "op": {"type": "string", "enum": list(CONDITION_OPS)},
+        "value": {"anyOf": [*_SCALAR["anyOf"], {"type": "array", "maxItems": 20, "items": _SCALAR}]},
+    }}}
+
+
 def _target_items(max_items: int) -> dict[str, Any]:
     return {"type": "array", "maxItems": max_items, "items": {
         "type": "object", "additionalProperties": False,
@@ -55,13 +64,7 @@ def _target_items(max_items: int) -> dict[str, Any]:
             "kind": {"type": "string", "enum": list(KINDS)},
             "ids": {"type": "array", "maxItems": 50, "items": {"type": "string", "maxLength": 300}},
             "patterns": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 300}},
-            "where": {"type": "array", "maxItems": 8, "items": {
-                "type": "object", "additionalProperties": False, "required": ["attr", "op", "value"],
-                "properties": {
-                    "attr": {"type": "string", "maxLength": 80},
-                    "op": {"type": "string", "enum": list(CONDITION_OPS)},
-                    "value": {"anyOf": [*_SCALAR["anyOf"], {"type": "array", "maxItems": 20, "items": _SCALAR}]},
-                }}},
+            "where": CONDITIONS_SCHEMA,
             "expected_count": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
             "record_kinds": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "maxLength": 40}},
             "quote": {"type": "string", "maxLength": 200},

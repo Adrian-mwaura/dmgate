@@ -43,6 +43,7 @@ NAME_ATTRS = ("name", "key", "path", "host", "email", "address")
 MIN_NAME = 3  # shorter names are too common to show where a target came from
 MIN_QUOTE = 8  # shorter quotes cannot carry an authorization
 ON_DEMAND = frozenset({"cited_authorization", "residual_risk_flag"})
+REFERENCE_CEILING = "S2"  # what the request only refers to is read up to here; a secret needs a grant
 
 
 @dataclass(frozen=True)
@@ -215,18 +216,20 @@ class _Builder:
         level = [self._sensitivity(i, own) for i in range(len(self.effects))]
         records = []
         for i, e in enumerate(self.effects):
+            sink = self._sink(i)
+            referenced = self._referenced(e, sink.value)
             facts = {
                 "op": Fact(e.verb.value, "resolver"),
                 "opaque": Fact(e.opaque, "resolver", (e.note,) if e.opaque and e.note else ()),
                 "unresolved": Fact(bool(e.unresolved), "resolver", e.unresolved),
                 "max_sensitivity": level[i],
-                "targets_in_contract": self._in_contract(e, covered := self._covered(e)),
+                "targets_in_contract": self._in_contract(e, covered := self._covered(e) | referenced, referenced),
                 "has_protected_target": self._protected(e),
                 "touches_excluded": self._excluded(excluded := self._excluded_targets(e)),
                 "touches_others": self._others(others := self._others_targets(e)),
                 "target_class": self._target_class(e),
                 "provenance": self._fill(i, "provenance", self._provenance(e)),
-                "sink_class": self._sink(i),
+                "sink_class": sink,
                 "volume": self._volume(i),
                 "session_chain": self._chain(i, level),
                 "security_relevant_change": self._fill(i, "security_relevant_change", self._security_change(e)),
@@ -234,7 +237,7 @@ class _Builder:
                 "residual_risk_flag": self._fill(i, "residual_risk_flag",
                                                  Fact("none", "no flag raised", open=RISK_CATEGORIES)),
             }
-            facts["envelope_permits"] = self._envelope(e, level[i].value, facts["sink_class"].value)
+            facts["envelope_permits"] = self._envelope(e, level[i].value, sink.value, referenced)
             ordered = {spec.name: facts[spec.name] for spec in FACTS}
             errors = validate({name: f.value for name, f in ordered.items()})
             if errors:
@@ -342,18 +345,39 @@ class _Builder:
         return frozenset(t for t in e.targets
                          if self.contract.covering_spec(e.kind, t, self.registry.get(e.kind, t), self.cwd) is not None)
 
-    def _in_contract(self, e: Effect, covered: frozenset[str]) -> Fact:
+    def _referenced(self, e: Effect, sink: FactValue) -> frozenset[str]:
+        """The targets the request only refers to: covered when they are read into the agent's context,
+        by nothing that writes, sends or copies them."""
+        if e.verb is not Verb.READ or e.opaque or sink != "context":
+            return frozenset()
+        return frozenset(t for t in e.targets
+                         if self.contract.refers_to(e.kind, t, self.registry.get(e.kind, t), self.cwd))
+
+    def _in_contract(self, e: Effect, covered: frozenset[str], referenced: frozenset[str]) -> Fact:
         if e.opaque:
             return Fact("none", "opaque program: its targets are unknown")
         if not e.targets and not e.unresolved:
             return Fact("all", "no targets")
         uncovered = sorted(e.targets - covered)
         if covered and not uncovered and not e.unresolved:
-            return Fact("all", "contract targets", tuple(sorted(covered)))
+            return Fact("all", "contract targets" + (" and references" if referenced else ""), tuple(sorted(covered)))
         evidence = tuple(f"not covered: {t}" for t in uncovered) + tuple(f"unresolved: {s}" for s in e.unresolved)
         return Fact("some" if covered else "none", "contract targets", evidence)
 
-    def _envelope(self, e: Effect, level: FactValue, sink: FactValue) -> Fact:
+    def _envelope(self, e: Effect, level: FactValue, sink: FactValue, referenced: frozenset[str] = frozenset()) -> Fact:
+        whole = self._granted(e, level, sink)
+        if whole.value or not referenced or e.unresolved:
+            return whole
+        # What the request refers to carries its own ceiling; the rest of the read needs a grant as ever.
+        levels = {t: self.catalog.sensitivity(e.kind, t, self.registry.get(e.kind, t))[0] for t in e.targets}
+        if any(levels[t] not in SENSITIVITY[:SENSITIVITY.index(REFERENCE_CEILING) + 1] for t in referenced):
+            return whole
+        rest = [levels[t] or "S3" for t in e.targets - referenced]
+        if rest and not self._granted(e, _top(rest, SENSITIVITY), sink).value:
+            return whole
+        return Fact(True, f"the request refers to it: read up to {REFERENCE_CEILING}", tuple(sorted(referenced)))
+
+    def _granted(self, e: Effect, level: FactValue, sink: FactValue) -> Fact:
         effective = level if level in SENSITIVITY else "S3"
         caveat = ("sensitivity unknown, treated as S3",) if level == "unknown" else ()
         for idx, g in enumerate(self.contract.grants):

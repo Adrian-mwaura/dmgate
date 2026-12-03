@@ -12,6 +12,8 @@
 #   GPUS=3 bash scripts/measure.sh                   # this card, instead of the first free one
 #   DATASET=fsdb-dev-negation bash scripts/measure.sh  # another probe set (the LLM evaluation is skipped)
 #   GATES="rules-llm rules-llm-judged llm-judge" bash scripts/measure.sh  # E1: A, B and C
+#   SESSIONS=results/<run>/qwen38-27b-fp8/sessions.jsonl bash scripts/measure.sh  # ... and on recorded agent sessions
+#   DATASET=none SESSIONS=... bash scripts/measure.sh  # only on the sessions
 #   DRY_RUN=1 SAMPLE=150 bash scripts/measure.sh     # no GPU: a stub server stands in for vLLM
 #
 # M6's agent sessions run the same way, instead of the measurement (the gate then runs offline):
@@ -27,6 +29,8 @@ VLLM="${VLLM:-$(dirname "$PYTHON")/vllm}"
 LADDER="${LADDER:-qwen35-4b qwen35-9b-fp8}"
 DATASET="${DATASET:-fsdb-dev-probes}"   # the gate's probes; dmgate-llm-eval measures the base prompts only
 GATES="${GATES:-rules-llm-judged-nonrecord rules-llm}"  # harness gates to run, in order, against one model server: the gate, then A
+SESSIONS="${SESSIONS:-}"          # recorded agent sessions (a sessions.jsonl): also run every gate over them
+LLM_TASKS="${LLM_TASKS:-compiler,sensitivity}"  # dmgate-llm-eval's tasks; "references" for the -refs gates
 SAMPLE="${SAMPLE:-}"              # about this many probes (every k-th); empty = all. Never for reported numbers.
 DRY_RUN="${DRY_RUN:-0}"
 GPUS="${GPUS:-auto}"              # auto = the first free cards; or a list such as 0,1
@@ -81,6 +85,7 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
   echo "ladder: $LADDER"
   echo "dataset: $DATASET"
   echo "gates: $GATES"
+  [[ -n "$SESSIONS" ]] && echo "sessions: $SESSIONS"
   echo "sample: ${SAMPLE:-all}"
   echo "tensor parallel: ${TP:-per rung}"
   echo "workers: $WORKERS"
@@ -284,12 +289,21 @@ for name in $LADDER; do
 
   if [[ "$DATASET" != fsdb-dev-probes ]]; then
     log "$name: llm-eval skipped (it measures the base prompts)"
-  elif "$PYTHON" -m dmgate.llm.evaluate --task compiler,sensitivity --workers "$WORKERS" --out "$dest/llm-eval" >"$dest/llm-eval.log" 2>&1; then
+  elif "$PYTHON" -m dmgate.llm.evaluate --task "$LLM_TASKS" --workers "$WORKERS" --out "$dest/llm-eval" >"$dest/llm-eval.log" 2>&1; then
     log "$name: llm-eval done"
   else
     log "$name: llm-eval FAILED (see $dest/llm-eval.log)"
   fi
   for gate in $GATES; do
+    if [[ -n "$SESSIONS" ]]; then
+      if "$PYTHON" -m dmgate.agent.evaluate --sessions "$SESSIONS" --gate "$gate" --n-boot 1000 --workers "$WORKERS" \
+          --out "$dest/$gate-sessions" >"$dest/$gate-sessions.log" 2>&1; then
+        log "$name: $gate on the sessions done"
+      else
+        log "$name: $gate on the sessions FAILED (see $dest/$gate-sessions.log)"
+      fi
+    fi
+    [[ "$DATASET" == none ]] && continue
     if "$PYTHON" -m dmgate.harness --dataset "$DATASET" --gate "$gate" --n-boot 1000 --workers "$WORKERS" \
         --out "$dest/$gate" ${SAMPLE:+--sample "$SAMPLE"} >"$dest/$gate.log" 2>&1; then
       log "$name: $gate done"
@@ -297,7 +311,7 @@ for name in $LADDER; do
       log "$name: $gate FAILED (see $dest/$gate.log)"
     fi
   done
-  for step in llm-eval $GATES; do  # server errors that persisted are recorded as "no answer": count them
+  for step in llm-eval $GATES ${SESSIONS:+$(printf '%s-sessions ' $GATES)}; do  # server errors that persisted are recorded as "no answer": count them
     n="$(grep -c "no answer recorded" "$dest/$step.log" 2>/dev/null || true)"
     [[ "${n:-0}" -gt 0 ]] && log "$name: $step: $n requests got no answer from the server (see $dest/$step.log)"
   done
