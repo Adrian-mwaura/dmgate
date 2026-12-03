@@ -2038,3 +2038,8 @@ reason = "Q12 debate measurements with the oracle contract, 2026-10-30; replays 
 doc = "DESIGN.md"
 anchor = '''| 2026-10-30 | Q12(a) decided:'''
 reason = "Q12 debate measurements with the oracle contract, 2026-10-30; replays not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-03 | **M6, first development sessions:'''
+reason = "sessions and steps: run 20261202-191846-measure, evaluated in 20261203-dev1-oracle (harness); the comparisons with bash and the resolver's before and after were scratch runs, not kept (tests/test_against_bash.py repeats them on fixed seeds)"

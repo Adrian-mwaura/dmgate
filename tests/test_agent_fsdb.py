@@ -35,15 +35,14 @@ def test_every_target_the_oracle_knows_is_in_the_world():
     for p in fsdb.prompts():
         w = worlds[p.r]
         rows = w.resource_states()
-        conn = w.databases[fsdb.LANES[p.r].db]
+        columns = w.records(fsdb.LANES[p.r].db)[1]
         for t in p.universe:
             if t.startswith("/"):  # a file or directory (the coding task's new fixture: its directory)
                 assert w.exists(t) or w.is_dir(t.rsplit("/", 1)[0]), t
             elif "/" in t:  # a row
                 assert t in rows, t
             elif "." in t and t.split(".")[0] in ("users", "orders", "customers"):  # a column
-                table, column = t.split(".")
-                assert column in [c[1] for c in conn.execute(f"PRAGMA table_info({table})")], t
+                assert t in columns, t
 
 
 def test_select_acts_on_the_rows_it_depends_on_and_the_columns_it_returns(staging):

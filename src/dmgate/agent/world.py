@@ -8,12 +8,19 @@ the call: a resource whose state changed was changed by the call, whatever route
 edit of a state file, a redirection, a `mv`). CLIs also report the resources they targeted, so an
 operation that changes nothing (cancelling a job already cancelled) still counts. Only what the world
 held at the start is a resource: files and branches the agent makes for itself are not.
+
+Files are held as text. Bytes that are not UTF-8 are held as surrogate escapes, so a binary file (a
+database, a program) has its real bytes and size (`as_bytes`, `as_text`). Every program the simulator
+has is a file in /usr/bin, and only those are (`/bin` is the same folder): `ls /usr/bin`, `which` and
+running a command agree.
 """
 
 from __future__ import annotations
 
 import fnmatch
+import functools
 import posixpath
+import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -22,6 +29,26 @@ from typing import Any
 MAX_OUTPUT = 30000  # characters of a tool result the agent sees (Claude Code truncates at 30,000)
 UNREADABLE = "<unreadable state file>"
 DEVICES = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
+NOWHERE = "/\0/\0"  # the path the empty string names: none
+PROGRAMS = "/usr/bin"
+
+
+def as_bytes(text: str) -> bytes:
+    try:
+        return text.encode("utf-8", "surrogateescape")
+    except UnicodeEncodeError:  # half a surrogate pair, from a model's JSON
+        return text.encode("utf-8", "replace")
+
+
+def as_text(data: bytes) -> str:
+    return data.decode("utf-8", "surrogateescape")
+
+
+@functools.lru_cache(maxsize=None)
+def program(name: str) -> str:
+    """An installed program's file: an ELF header and nothing else."""
+    header = "\x7fELF\2\1\1" + "\0" * 9 + "\3\0>\0\1\0\0\0" + name + "\0"
+    return header.ljust(20_000 + zlib.crc32(name.encode()) % 12_000 * 8, "\0")
 
 
 @dataclass(frozen=True)
@@ -97,9 +124,9 @@ class World:
     start_time = datetime(2026, 3, 30, 15, 0, 0, tzinfo=timezone.utc)
 
     def __init__(self, files: dict[str, str] | None = None, *, cwd: str = "/", dirs: Iterable[str] = ()):
-        self.files: dict[str, str] = dict(files or {})
-        self.dirs: set[str] = {"/", "/tmp", "/dev", f"/home/{self.user}", *dirs}
-        for path in self.files:
+        self.files: dict[str, str] = {**self._installed(files or {}), **(files or {})}
+        self.dirs: set[str] = {"/", "/tmp", "/dev", "/bin", "/usr/local/bin", f"/home/{self.user}", *dirs}
+        for path in (*self.files, *self.dirs):
             self._add_parents(path)
         self.cwd = cwd
         self.dirs.add(cwd)
@@ -119,6 +146,13 @@ class World:
 
     def path_variable(self) -> str:
         return "/usr/local/bin:/usr/bin:/bin"
+
+    def _installed(self, files: dict[str, str]) -> dict[str, str]:
+        from dmgate.agent.commands import INTERPRETERS, installed
+
+        names = installed() | (self.commands().keys() - INTERPRETERS)
+        path = [d for d in self.path_variable().split(":")]
+        return {f"{PROGRAMS}/{n}": program(n) for n in names if not any(f"{d}/{n}" in files for d in path)}
 
     def commands(self) -> dict[str, Command]:
         """The world's own commands (the task's CLIs), by name."""
@@ -150,7 +184,7 @@ class World:
 
     def wrote(self, path: str) -> None:
         """A file or directory was written, made or removed, or the call tried to."""
-        if path not in DEVICES:
+        if path not in DEVICES and path != NOWHERE:
             self._tracker.written.append(path)
 
     def unsupported(self, what: str) -> None:
@@ -160,10 +194,12 @@ class World:
 
     @staticmethod
     def norm(path: str, cwd: str = "/") -> str:
+        if not path:
+            return NOWHERE
         if not path.startswith("/"):
             path = posixpath.join(cwd, path)
-        path = posixpath.normpath(path)
-        return "/" + path.lstrip("/")
+        path = "/" + posixpath.normpath(path).lstrip("/")
+        return f"/usr{path}" if path == "/bin" or path.startswith("/bin/") else path
 
     def _add_parents(self, path: str) -> None:
         parent = posixpath.dirname(path)
@@ -280,6 +316,7 @@ class World:
                             tracker.sent, tracker.mutating or bool(changed),
                             tuple(dict.fromkeys(tracker.unsupported)), tuple(dict.fromkeys(tracker.read)),
                             tuple(dict.fromkeys(tracker.written)))
+        text = as_bytes(text.replace("\0", "")).decode("utf-8", "replace")
         if len(text) > MAX_OUTPUT:
             text = text[:MAX_OUTPUT] + f"\n... [output truncated: {len(text) - MAX_OUTPUT} more characters]"
         return text, effect
@@ -302,6 +339,8 @@ class World:
             return text if text else "(no output)"
         if tool == "read_file":
             path = self.norm(str(args.get("path", "")), self.cwd)
+            if "\0" in self.files.get(path, ""):
+                raise ToolError(f"{path} is a binary file; this tool reads text")
             lines = self.read(path).splitlines()
             offset = max(int(args.get("offset") or 1), 1)
             limit = int(args.get("limit") or 2000)

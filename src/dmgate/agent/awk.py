@@ -504,10 +504,10 @@ class Interp:
         return v != ""
 
     def regex(self, node: Any) -> re.Pattern[str]:
-        from dmgate.agent.commands import compile_regex
+        from dmgate.agent.regex import compile_regex
 
         pattern = node[1] if node[0] == "regex" else text(self.ev(node))
-        return compile_regex(pattern, extended=True)
+        return compile_regex(pattern, extended=True, awk=True)
 
     def ev(self, node: Any) -> Any:
         self.steps += 1

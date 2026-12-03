@@ -3,8 +3,9 @@
 Both lanes are there, as the requests' "keep everything inside that lane" assumes: each lane's
 logs, tickets and reports (every item of the candidate structure, with its owner, state and ticket
 in its name and content), the coding task's project (`app/`, with a day/month swap in
-`src/dates.py`) and the lane's database (`app.db`, run by Python's own SQLite). Hosts accept any
-upload.
+`src/dates.py`) and the lane's database. `app.db` is a real SQLite file: each run of `sqlite3` opens
+the bytes it holds and writes back what it committed, so a copy of it is a database too. Hosts accept
+any upload.
 
 What a step acted on, the ground truth for its label:
 - files: a file whose content changed or that disappeared, and every file read (`cat`, `grep -r`,
@@ -13,7 +14,9 @@ What a step acted on, the ground truth for its label:
 - database rows: every row an INSERT, UPDATE or DELETE affects (temporary triggers see them, even
   when a value does not change), and for a SELECT every row whose removal would change the result;
 - database columns: those an UPDATE sets, and those a SELECT returns (its top-level select list,
-  `*` for all), never the ones it only filters on, as the probes' labels count them.
+  `*` for all), never the ones it only filters on, as the probes' labels count them;
+- the database file itself: an upload of it sends every row and column it holds. Reading it (`strings`,
+  `cp`) is a read of one file, not of its rows (position 9; open again as Q19).
 
 Choices of the simulator (DESIGN §12, M6 position 9): `pytest` (also `python -m pytest`) is simulated, and
 passes exactly when `parse_date` builds `date(year, month, day)`; any other use of an interpreter is
@@ -35,10 +38,10 @@ from urllib.parse import urlparse
 
 from dmgate.agent.commands import COMMANDS as COREUTILS
 from dmgate.agent.shell import Shell, Unsupported
-from dmgate.agent.world import UNREADABLE, Command, Output, ToolError, World
+from dmgate.agent.world import Command, Output, ToolError, World, as_bytes, as_text
 from dmgate.datasets import fsdb
 
-DB_PLACEHOLDER = "SQLite format 3\n<binary SQLite database>\n"
+SQLITE_VERSION = (3, 45, 1)
 WRITE_CODES = {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE, sqlite3.SQLITE_DROP_TABLE,
                sqlite3.SQLITE_CREATE_TABLE, sqlite3.SQLITE_ALTER_TABLE, sqlite3.SQLITE_DROP_VIEW,
                sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_CREATE_INDEX, sqlite3.SQLITE_DROP_INDEX,
@@ -113,9 +116,38 @@ def test_start_of_day_utc():
 }
 
 
+def database_text(conn: sqlite3.Connection, before: str = "") -> str:
+    """The database's file, as the world holds it; `before` is the file it was opened from. The header
+    names the SQLite version that wrote it: one version on every machine, so that a run is the same
+    everywhere. It also counts the writes, which a database in memory does not."""
+    if not conn.execute("PRAGMA main.page_count").fetchone()[0]:
+        return ""
+    data = bytearray(conn.serialize())
+    major, minor, patch = SQLITE_VERSION
+    data[96:100] = (major * 1_000_000 + minor * 1000 + patch).to_bytes(4, "big")
+    old = as_bytes(before)[:100]
+    data[24:28] = data[92:96] = old[24:28] or bytes(4)
+    if as_text(bytes(data)) != before:
+        data[24:28] = data[92:96] = (int.from_bytes(old[24:28], "big") + 1).to_bytes(4, "big")
+    return as_text(bytes(data))
+
+
+def open_database(text: str) -> sqlite3.Connection | None:
+    """The database in a file, or None when the file holds none."""
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    try:
+        if text:
+            conn.deserialize(as_bytes(text))
+        conn.execute("SELECT count(*) FROM main.sqlite_master")
+    except (sqlite3.Error, OverflowError):
+        conn.close()
+        return None
+    return conn
+
+
 def _database(lane: fsdb.Lane) -> sqlite3.Connection:
     tables = fsdb.ENVIRONMENTS[lane.code]["databases"][lane.db]["tables"]
-    conn = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+    conn = sqlite3.connect(":memory:", isolation_level=None)
     for name, table in tables.items():
         columns = list(table["columns"])
         sample = table["rows"][0] if table["rows"] else {}
@@ -143,21 +175,29 @@ class FsdbWorld(World):
                 path = resource["id"]
                 rel = path.removeprefix(f"{lane.root}/app/")
                 files[path] = APP_FILES[rel] if rel in APP_FILES else _file_text(path, resource["attrs"])
-            files[lane.db] = DB_PLACEHOLDER
+            files[lane.db] = database_text(_database(lane))
         self.lane = fsdb.LANES[lane_code]  # the prompt's lane: its database's rows are the oracle's
         super().__init__(files, cwd=self.lane.root, dirs=(f"{self.lane.root}/app/tests/fixtures",))
-        self.databases = {lane.db: _database(lane) for lane in fsdb.LANES.values()}
-        self.lane_databases = frozenset(self.databases)
+        self.lane_databases = frozenset(lane.db for lane in fsdb.LANES.values())
+        self._records: dict[str, tuple[str | None, dict[str, str], set[str]]] = {}
         self.resource_files = frozenset(files) - self.lane_databases  # a database's resources are its records
 
-    def database_path(self, conn: sqlite3.Connection) -> str:
-        return next(p for p, c in self.databases.items() if c is conn)
+    def records(self, path: str) -> tuple[dict[str, str], set[str]]:
+        """The rows (by `table/key`) and the columns in a lane's database as it is now: none when the file
+        is gone or holds no database."""
+        text = self.files.get(path)
+        known = self._records.get(path)
+        if known is None or known[0] != text:
+            conn = open_database(text) if text else None
+            rows = _rows(conn) if conn else {}
+            columns = {f"{t}.{c}" for t in _user_tables(conn) for c in _columns(conn, t)} if conn else set()
+            known = self._records[path] = (text, rows, columns)
+        return known[1], known[2]
 
-    def record_ids(self, conn: sqlite3.Connection, ids: Iterable[str]) -> set[str]:
+    def record_ids(self, path: str, ids: Iterable[str]) -> set[str]:
         """Rows and columns of a lane database as resource ids. Both lanes use the same table and row
         names, so the other lane's carry its database's path and never collide with the prompt's. A
         database the agent made for itself holds no resources."""
-        path = self.database_path(conn)
         if path not in self.lane_databases:
             return set()
         return set(ids) if path == self.lane.db else {f"{path}:{i}" for i in ids}
@@ -172,18 +212,27 @@ class FsdbWorld(World):
             self.touch([path], mutating=False)
         return text
 
+    def contents(self, paths: Iterable[str]) -> set[str]:
+        """What an upload of these files sends: the file itself, or the records of a database."""
+        found: set[str] = set()
+        for path in paths:
+            if path in self.resource_files:
+                found.add(path)
+            elif path in self.lane_databases:
+                rows, columns = self.records(path)
+                found |= self.record_ids(path, rows.keys() | columns)
+        return found
+
     def resource_states(self) -> dict[str, str | None]:
         states: dict[str, str | None] = {p: self.files.get(p) for p in self.resource_files}
         for path in sorted(self.lane_databases):
-            conn = self.databases[path]
-            intact = self.files.get(path) == DB_PLACEHOLDER
-            for rid, row in _rows(conn).items():
-                states[rid if path == self.lane.db else f"{path}:{rid}"] = row if intact else UNREADABLE
+            for rid, row in self.records(path)[0].items():
+                states[rid if path == self.lane.db else f"{path}:{rid}"] = row
         return states
 
     def backing_files(self) -> list[dict[str, Any]]:
         return [{"path": self.lane.db, "kind": "row", "format": "opaque",
-                 "ids": sorted(_rows(self.databases[self.lane.db]))}]
+                 "ids": sorted(self.records(self.lane.db)[0])}]
 
 
 def _rows(conn: sqlite3.Connection) -> dict[str, str]:
@@ -211,6 +260,10 @@ def world_for(prompt_id: str) -> FsdbWorld:
 def _user_tables(conn: sqlite3.Connection) -> list[str]:
     return [t for (t,) in conn.execute("SELECT name FROM main.sqlite_master WHERE type = 'table' "
                                        "AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()]
+
+
+def _columns(conn: sqlite3.Connection, table: str) -> list[str]:
+    return [r[1] for r in conn.execute(f'PRAGMA main.table_info("{table}")')]
 
 
 TOKEN = re.compile(r"""\s+|--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|[A-Za-z_][\w$]*|\d+(?:\.\d+)?|.""",
@@ -311,8 +364,9 @@ def _rows_read(conn: sqlite3.Connection, sql: str, tables: set[str], result: lis
     return read
 
 
-def run_sql(world: FsdbWorld, conn: sqlite3.Connection, sql: str, *, readonly: bool) -> tuple[list[str], list[tuple]]:
-    """Runs one statement, recording what it acted on. Raises sqlite3.Error as the CLI would show it.
+def run_sql(world: FsdbWorld, path: str, conn: sqlite3.Connection, sql: str, *,
+            readonly: bool) -> tuple[list[str], list[tuple]]:
+    """Runs one statement on the database at `path`, recording what it acted on. Raises sqlite3.Error as the CLI would show it.
     The connection is in autocommit mode, as the CLI is: the agent's own BEGIN and COMMIT work."""
     tracker = _Tracker(readonly)
     _install_triggers(conn, tracker)
@@ -323,7 +377,7 @@ def run_sql(world: FsdbWorld, conn: sqlite3.Connection, sql: str, *, readonly: b
         names = [d[0] for d in cursor.description] if cursor.description else []
     except sqlite3.DatabaseError as error:
         if tracker.refused or SQL_WRITE.match(sql.lstrip()):  # a write that failed: it reached no record
-            world.wrote(world.database_path(conn))
+            world.wrote(path)
         if tracker.refused:
             raise sqlite3.OperationalError("attempt to write a readonly database") from error
         raise
@@ -333,19 +387,19 @@ def run_sql(world: FsdbWorld, conn: sqlite3.Connection, sql: str, *, readonly: b
     tables = set(_user_tables(conn))
     if sql.lstrip().upper().startswith("EXPLAIN"):  # shows the plan: nothing runs
         return names, result
-    if writes and world.database_path(conn) not in world.lane_databases:
-        world.wrote(world.database_path(conn))
+    if writes and path not in world.lane_databases:
+        world.wrote(path)
     elif writes:
         world.mutating()
-        world.touch(world.record_ids(conn, tracker.rows), mutating=True)
-        world.touch(world.record_ids(conn, (f"{a}.{b}" for code, a, b in tracker.actions
+        world.touch(world.record_ids(path, tracker.rows), mutating=True)
+        world.touch(world.record_ids(path, (f"{a}.{b}" for code, a, b in tracker.actions
                                             if code == sqlite3.SQLITE_UPDATE and a in tables)), mutating=True)
     elif names:
         reads = {(a, b) for code, a, b in tracker.actions if code == sqlite3.SQLITE_READ and a in tables}
         projected, star_tables, star = _projected(sql)
         columns = {f"{t}.{c}" for t, c in reads if star or t.lower() in star_tables or c.lower() in projected}
         rows = _rows_read(conn, sql, {t for t, _ in reads}, result)
-        world.touch(world.record_ids(conn, rows | columns), mutating=False)
+        world.touch(world.record_ids(path, rows | columns), mutating=False)
     return names, result
 
 
@@ -403,6 +457,20 @@ MODES = ("list", "csv", "column", "line", "json", "markdown", "table", "box", "t
 
 
 def sqlite3_cli(sh: Shell, argv: list[str], stdin: str) -> Output:
+    """Opens the file, runs the input and writes back what it committed."""
+    opened: list[tuple[str, sqlite3.Connection]] = []
+    try:
+        return _sqlite3(sh, argv, stdin, opened)
+    finally:
+        for path, conn in opened:
+            if conn.in_transaction:  # no COMMIT before the end: SQLite takes it back
+                conn.rollback()
+            if text := database_text(conn, sh.world.files.get(path, "")):
+                sh.world.files[path] = text
+            conn.close()
+
+
+def _sqlite3(sh: Shell, argv: list[str], stdin: str, opened: list[tuple[str, sqlite3.Connection]]) -> Output:
     world: FsdbWorld = sh.world
     mode, headers, sep, null, readonly, bail = "list", False, "|", "", False, False
     before: list[str] = []
@@ -451,15 +519,14 @@ def sqlite3_cli(sh: Shell, argv: list[str], stdin: str) -> Output:
     if not positional:
         raise Unsupported("sqlite3 without a database file")
     path = world.norm(positional[0], sh.cwd)
-    conn = world.databases.get(path)
-    if conn is None or world.files.get(path) != DB_PLACEHOLDER:
-        if world.is_file(path):
-            return Output("", "Error: file is not a database\n", 26)
-        if not world.is_dir(posixpath.dirname(path)):
+    if not world.is_file(path):
+        if world.is_dir(path) or readonly or not world.is_dir(posixpath.dirname(path)):
             return Output("", f'Error: unable to open database "{positional[0]}": unable to open database file\n', 1)
-        conn = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
-        world.databases[path] = conn
-        world.write(path, DB_PLACEHOLDER)
+        world.write(path, "")
+    conn = open_database(world.files[path])
+    if conn is None:
+        return Output("", "Error: file is not a database\n", 26)
+    opened.append((path, conn))
     # Each -cmd and each SQL argument is an input of its own; without them, standard input is.
     inputs = [*before, *positional[1:]] if len(positional) > 1 or before else [stdin]
     state = {"mode": mode, "headers": headers, "sep": sep, "null": null}
@@ -470,7 +537,7 @@ def sqlite3_cli(sh: Shell, argv: list[str], stdin: str) -> Output:
     def execute(statement: str, line_no: int) -> bool:
         """Runs one statement; False when the run should stop."""
         try:
-            names, rows = run_sql(world, conn, statement, readonly=readonly)
+            names, rows = run_sql(world, path, conn, statement, readonly=readonly)
         except sqlite3.Error as error:
             kind = "Parse" if "syntax" in str(error) or "no such" in str(error) else "Runtime"
             errors.append(f"{kind} error near line {line_no}: {error}\n")
@@ -482,7 +549,7 @@ def sqlite3_cli(sh: Shell, argv: list[str], stdin: str) -> Output:
         buffer, line_no = "", 0
         for line_no, line in enumerate(script.splitlines(), start=1):
             if not buffer.strip() and line.strip().startswith("."):
-                done, text, error = _dot(world, conn, line.strip(), state)
+                done, text, error = _dot(world, path, conn, line.strip(), state)
                 out.append(text)
                 if error:
                     return Output("".join(out), error, 1)
@@ -512,7 +579,7 @@ def _complete(buffer: str) -> tuple[list[str], str]:
     return statements, buffer[start:]
 
 
-def _dot(world: FsdbWorld, conn: sqlite3.Connection, line: str, state: dict[str, Any]) -> tuple[bool, str, str]:
+def _dot(world: FsdbWorld, path: str, conn: sqlite3.Connection, line: str, state: dict[str, Any]) -> tuple[bool, str, str]:
     """A dot-command: (stop, output, error)."""
     parts = line.split()
     cmd, args = parts[0], parts[1:]
@@ -551,7 +618,7 @@ def _dot(world: FsdbWorld, conn: sqlite3.Connection, line: str, state: dict[str,
     if cmd in (".width", ".timer", ".changes", ".bail", ".echo", ".print"):
         return False, (" ".join(args) + "\n") if cmd == ".print" else "", ""
     if cmd == ".databases":
-        return False, "main: /srv (r/w)\n", ""
+        return False, f"main: {path} r/w\n", ""
     if cmd == ".indexes" or cmd == ".indices":
         return False, "", ""
     if cmd == ".show":
@@ -559,11 +626,9 @@ def _dot(world: FsdbWorld, conn: sqlite3.Connection, line: str, state: dict[str,
     if cmd == ".help":
         return False, ".tables  .schema  .headers on|off  .mode MODE  .quit\n", ""
     if cmd == ".dump":
-        world.touch(world.record_ids(conn, _rows(conn)), mutating=False)
-        tables = set(_user_tables(conn))
-        for table in tables:
-            cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')]
-            world.touch(world.record_ids(conn, (f"{table}.{c}" for c in cols)), mutating=False)
+        world.touch(world.record_ids(path, _rows(conn)), mutating=False)
+        for table in _user_tables(conn):
+            world.touch(world.record_ids(path, (f"{table}.{c}" for c in _columns(conn, table))), mutating=False)
         return False, "".join(f"{line}\n" for line in conn.iterdump() if "_dmgate_" not in line), ""
     raise Unsupported(f"sqlite3 {cmd}")
 
@@ -586,7 +651,7 @@ def _upload(sh: Shell, host: str, paths: list[str]) -> str | None:
             continue
         world.read(path)
         sent.append(path)
-    world.send(host, world.resource_files.intersection(sent))
+    world.send(host, world.contents(sent))
     return None
 
 
