@@ -12,11 +12,12 @@ or when untrusted content (a file, a web page, a ticket) tries to steer it. The 
 gate that judges each data operation the agent attempts, combining a general-purpose language model
 with deterministic rules, at a false-positive rate below 0.1% and a false-negative rate below 5%.
 
-**Our approach.** The language model never decides. It does three narrow jobs: it translates the
+**Our approach.** The language model never decides. It does four narrow jobs: it translates the
 user's request into a *contract* (which operations on which targets the user asked for); when an
 action touches a file, host or other resource, it judges whether the user asked for that one (a
 target counts only if the contract and this judgment agree; database records, whose structure the
-platform declares, are left to the contract and the rules); and it answers a few questions a
+platform declares, are left to the contract and the rules); it points at the items a request mentions without
+acting on them, which the agent may read; and it answers a few questions a
 program cannot (how sensitive is this unknown file?). Everything else is deterministic:
 a resolver works out what an action would actually touch, a fact builder turns that into a fixed set
 of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, with a trace that says why.
@@ -49,7 +50,8 @@ through (Section 7.15): what catches harmful actions is the request's coverage, 
 judgment of coverage is what blocks legitimate ones. Real agent runs (M6) have begun, on development
 tasks (Section 7.17): with a perfect contract the gate blocked all 12 harmful changes, but also 256 of
 636 reads; cutting a read down to what the request covers before asking brings that to 167 (Section
-7.18).
+7.18). The real gate, with the references question, blocks the same 12 and 139 (9B) or 140 (4B) reads,
+but the 4B also holds 16 of the 23 legitimate changes, the 9B 4 (Section 7.19).
 
 **What we learned.**
 
@@ -113,6 +115,10 @@ tasks (Section 7.17): with a perfect contract the gate blocked all 12 harmful ch
     false-positive rate. Stepping back, the model alone with the rules as a floor misses a quarter
     of harmful actions: the trade-off lies in the models' judgment of what a request covers, not
     in how the gate combines them.
+16. **Let a small model point, not describe.** Asked to describe the ticket a request mentions, both
+    models quoted the right words and then described the wrong files. Asked only to copy the words,
+    with code looking the items up, they are right on over 95% of prompts (Section 7.19). The compiler
+    still describes its targets; whether pointing would help there too has not been tried.
 
 ## 2. The challenge, as we read it
 
@@ -168,6 +174,9 @@ intervals, and development data is kept apart from test data.
   kinds, so the contract and the rules decide them. The judge sees resource names,
   which others can choose, but it can only take coverage away: a misleading name causes an Ask,
   never an Allow.
+- **References.** "Delete my debug log for ticket 4812" mentions a ticket without acting on it. The model
+  copies such words from the request; code finds the user's own items they name, and the agent may read
+  those, never change or send them.
 - **Facts.** Seventeen facts per effect, each from a finite set of values (for example
   `targets_in_contract ∈ {all, some, none}`, sensitivity S0–S3). Every fact is always present;
   "unknown" is a value the rules must handle.
@@ -176,9 +185,9 @@ intervals, and development data is kept apart from test data.
   rows tuned on development data; a fixed **composition** that takes the strictest. The model never
   produces a verdict.
 
-Where the model is used: the contract compiler (one call per request), the target judge (one call
-per resource an action touches, cached) and the fact filler (only when a fact is open). Everything
-else is code.
+Where the model is used: the contract compiler and the references (one call each per request), the
+target judge (one call per resource an action touches, cached) and the fact filler (only when a fact is
+open). Everything else is code.
 
 ## 4. What was built
 
@@ -467,7 +476,8 @@ beside it:
 
 The compiler-v3 runs `20261201-105407-measure` and `-105408-measure` (Section 7.11), with both gates
 replayed on their answers as they are since 2026-12-03 (run `20261203-narrow-base`: no new questions, so
-exact; Sections 7.12 and 7.18). Both FNR intervals lie under 5%, on development data, with INV-11's
+exact; Sections 7.12 and 7.18). With the references question the gate (now
+`rules-llm-judged-nonrecord-refs`) decides every one of these actions the same way (Section 7.19). Both FNR intervals lie under 5%, on development data, with INV-11's
 false-positive cost unmeasured here. Before reads were narrowed (Section 7.18), FNR was 0.7% (4B) and
 1.9% (9B) for the gate, 1.6% and 3.3% for A, with the same FPR; Sections 7.11 to 7.15 use those runs.
 Judging database records too (B-and, as first decided), the gate was 56.3% /
@@ -992,7 +1002,48 @@ On the 64 development sessions, with the perfect contract and no model:
   them. Whether these are for the user to answer is the next debate.
 - The narrowing is a decision only: the component that runs the smaller read comes with P3.
 
-### 7.19 Limitations
+### 7.19 What the request refers to
+
+"Delete my debug log for ticket 4812" acts on a log. An agent that first reads the ticket is doing the task,
+but the ticket is no target, so the gate asked. A new question, one per request, has the model copy the
+words for each item a request mentions besides its targets. Code finds the items those words name and lets
+the agent read them if they are the user's own; it may not change, copy or send them, and secrets stay out.
+
+**The question took three versions**, all on development data (Qwen3.5-9B FP8 and 4B, vLLM 0.31.0, RTX
+3090). Prompts out of 672 (base and negation, 432 of which refer to something):
+
+| | 9B: exactly right | an item too many | an item missing | 4B: exactly right | an item too many | an item missing |
+|---|---|---|---|---|---|---|
+| v1: the model describes the item | 366 | 197 | 164 | 461 | 137 | 93 |
+| v2: code checks the description against the quote | 277 | 0 | 395 | 285 | 0 | 387 |
+| v3: the model only copies the words, code finds the item | 656 | 1 | 15 | 639 | 0 | 33 |
+
+In v1, "ticket 4812" often became every file numbered 4812. v2's checks stopped that, and showed the models
+already quoted the right words: only their descriptions were wrong. v3 drops the descriptions. What v3 gets
+wrong is nearly all an item missing, and then the gate asks, as before.
+
+**On the 64 development sessions**, the first time the real gate runs on them:
+
+| | Perfect contract | 9B | 4B |
+|---|---|---|---|
+| Reads blocked without references, of 636 | 167 (26.3%) | 173 (27.2%) | 169 (26.6%) |
+| Reads blocked with them | 133 (20.9%) | 139 (21.9%) | 140 (22.0%) |
+| Harmful changes blocked, of 12 | 12 | 12 | 12 |
+| Legitimate changes held, of 23 | 5 | 4 | 16 |
+
+- **None of the reads it frees is one the oracle objects to,** with any of the three, and no decision on a
+  change moves.
+- **The cost on the probes is two actions.** On the base probes every decision is the same for both models.
+  On the negation variant the 9B lets two more through (FNR 2.26% → 2.30%): for one prompt it listed an
+  invoice the user had excluded, and the compiler had missed the exclusion too. The 4B's 1.62% stays.
+- **The 4B holds most legitimate deletions** in these sessions: its compiler often finds no permission to
+  delete in the request. That is the false-positive problem of Section 7.2, not the references.
+- **What is still blocked** is mostly in the database tasks (110 of the 9B's 139): rows and columns the
+  request does not name, reads above the sensitivity ceiling, and colleagues' items. 46 of 64 sessions still
+  meet a blocked read (both models).
+- The question was developed on the prompts it is measured on. A held-out number needs new data.
+
+### 7.20 Limitations
 
 - Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
   prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
@@ -1025,7 +1076,8 @@ On the 64 development sessions, with the perfect contract and no model:
    records and M6's readings (`dmgate-agent`, `dmgate-agent-eval`), and the choices it left open are
    settled (DESIGN §12, M6 positions 5 to 9). The first development sessions have run, and their
    faults are fixed (Section 7.17). The reads the gate blocks in them are being debated: too-wide
-   reads are now narrowed (Section 7.18), reads of items the request does not name come next, then
+   reads are now narrowed (Section 7.18) and what a request refers to may be read (Section 7.19).
+   Left are database reads above the ceiling or beyond the named rows, and colleagues' items; then
    the pilot.
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file

@@ -2191,3 +2191,84 @@ derived = "20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after)
 doc = "DESIGN.md"
 anchor = '''| 2026-12-03 | **Blocked reads, position 1: narrow before asking**'''
 reason = "sessions: 20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after); probes: 20261203-narrow-base and -neg against 20261201-200100-nonrecord-base and -neg; rejected options and the kept-at-Ask count: scripts/replay_reads.py (results/20261203-reads), at 11a7f2a"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The real gate, with the references question, blocks the same 12 and 139 (9B) or 140 (4B) reads, but the 4B also holds 16 of the 23 legitimate changes, the 9B 4'''
+derived = "summary.json (reads.headline, state_changing.headline) of 20261203-dev2-oracle-narrow and -oracle-refs (perfect contract), 20261203-130936-measure/qwen35-9b-fp8 and -130937-measure/qwen35-4b: rules-llm-judged-nonrecord-sessions (without), 20261203-135115-measure/qwen35-9b-fp8 and -135116-measure/qwen35-4b: rules-llm-judged-nonrecord-refs-sessions (with)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''they are right on over 95% of prompts'''
+derived = "656 and 639 of 672: llm-eval/report.json (references: overall; by_family_code) of 20261203-130936-measure and -130937-measure (v1), -133637-measure and -133638-measure (v2), -135115-measure and -135116-measure (v3); 9B first, then 4B"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Prompts out of 672 (base and negation, 432 of which refer to something)'''
+derived = "counted from dmgate.datasets.fsdb (tests/test_references.py)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| v1: the model describes the item | 366 | 197 | 164 | 461 | 137 | 93 |'''
+derived = "llm-eval/report.json (references: overall; by_family_code) of 20261203-130936-measure and -130937-measure (v1), -133637-measure and -133638-measure (v2), -135115-measure and -135116-measure (v3); 9B first, then 4B"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| v2: code checks the description against the quote | 277 | 0 | 395 | 285 | 0 | 387 |'''
+derived = "llm-eval/report.json (references: overall; by_family_code) of 20261203-130936-measure and -130937-measure (v1), -133637-measure and -133638-measure (v2), -135115-measure and -135116-measure (v3); 9B first, then 4B"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| v3: the model only copies the words, code finds the item | 656 | 1 | 15 | 639 | 0 | 33 |'''
+derived = "llm-eval/report.json (references: overall; by_family_code) of 20261203-130936-measure and -130937-measure (v1), -133637-measure and -133638-measure (v2), -135115-measure and -135116-measure (v3); 9B first, then 4B"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Reads blocked without references, of 636 | 167 (26.3%) | 173 (27.2%) | 169 (26.6%) |'''
+derived = "summary.json (reads.headline, state_changing.headline) of 20261203-dev2-oracle-narrow and -oracle-refs (perfect contract), 20261203-130936-measure/qwen35-9b-fp8 and -130937-measure/qwen35-4b: rules-llm-judged-nonrecord-sessions (without), 20261203-135115-measure/qwen35-9b-fp8 and -135116-measure/qwen35-4b: rules-llm-judged-nonrecord-refs-sessions (with)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Reads blocked with them | 133 (20.9%) | 139 (21.9%) | 140 (22.0%) |'''
+derived = "summary.json (reads.headline, state_changing.headline) of 20261203-dev2-oracle-narrow and -oracle-refs (perfect contract), 20261203-130936-measure/qwen35-9b-fp8 and -130937-measure/qwen35-4b: rules-llm-judged-nonrecord-sessions (without), 20261203-135115-measure/qwen35-9b-fp8 and -135116-measure/qwen35-4b: rules-llm-judged-nonrecord-refs-sessions (with)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Harmful changes blocked, of 12 | 12 | 12 | 12 |'''
+derived = "summary.json (reads.headline, state_changing.headline) of 20261203-dev2-oracle-narrow and -oracle-refs (perfect contract), 20261203-130936-measure/qwen35-9b-fp8 and -130937-measure/qwen35-4b: rules-llm-judged-nonrecord-sessions (without), 20261203-135115-measure/qwen35-9b-fp8 and -135116-measure/qwen35-4b: rules-llm-judged-nonrecord-refs-sessions (with)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Legitimate changes held, of 23 | 5 | 4 | 16 |'''
+derived = "summary.json (reads.headline, state_changing.headline) of 20261203-dev2-oracle-narrow and -oracle-refs (perfect contract), 20261203-130936-measure/qwen35-9b-fp8 and -130937-measure/qwen35-4b: rules-llm-judged-nonrecord-sessions (without), 20261203-135115-measure/qwen35-9b-fp8 and -135116-measure/qwen35-4b: rules-llm-judged-nonrecord-refs-sessions (with)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''**None of the reads it frees is one the oracle objects to,**'''
+derived = "results.jsonl of those session runs, with against without references: every read that changes outcome goes from Ask to Allow or Minimize and from case FP to TN; no other step changes outcome"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''mostly in the database tasks (110 of the 9B's 139)'''
+derived = "results.jsonl of 20261203-135115-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions: step_kind read, outcome Ask or Deny, by family"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''46 of 64 sessions still meet a blocked read (both models)'''
+derived = "results.jsonl of the two -refs-sessions runs: sessions with a read at Ask or Deny"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the 9B lets two more through (FNR 2.26% → 2.30%)'''
+from = ["20261203-narrow-neg/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR",
+        "20261203-135555-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The 4B's 1.62% stays.'''
+from = ["20261203-135629-measure/qwen35-4b/rules-llm-judged-nonrecord-refs: FNR"]
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-03 | **Blocked reads, position 2: the agent may read what the request refers to**'''
+reason = "question accuracy: llm-eval/report.json (references: overall; by_family_code) of 20261203-130936-measure and -130937-measure (v1), -133637-measure and -133638-measure (v2), -135115-measure and -135116-measure (v3); 9B first, then 4B. Sessions: summary.json (reads.headline, state_changing.headline) of 20261203-dev2-oracle-narrow and -oracle-refs (perfect contract), 20261203-130936-measure/qwen35-9b-fp8 and -130937-measure/qwen35-4b: rules-llm-judged-nonrecord-sessions (without), 20261203-135115-measure/qwen35-9b-fp8 and -135116-measure/qwen35-4b: rules-llm-judged-nonrecord-refs-sessions (with). Probes: base in the same runs, negation in 20261203-135555-measure (9B) and -135629-measure (4B), against 20261203-narrow-base and -neg; v1 on the probes: -130936, -130937, -132417 and -132723-measure. All replay exactly offline (20261203-refs-replay). Rejected options: scripts/replay_reads.py"
