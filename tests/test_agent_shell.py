@@ -162,7 +162,8 @@ def test_outputs_are_truncated_like_claude_code():
 
 
 def test_step_effect_round_trips():
-    effect = StepEffect(frozenset({"b", "a"}), True, ("python3",), ("/f",), ("/g",))
+    effect = StepEffect(frozenset({"b", "a"}), frozenset({"c"}), frozenset({"b"}), True, True, ("python3",), ("/f",), ("/g",))
+    assert effect.acted_on == {"a", "b", "c"}
     assert StepEffect.from_dict(json.loads(json.dumps(effect.to_dict()))) == effect
 
 

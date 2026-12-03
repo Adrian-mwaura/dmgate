@@ -84,7 +84,8 @@ def ampermbench_task(family: str, prompt_id: str) -> Task:
 
     environment = {**ampermbench.environment_for(data), "backing_files": world_for(family, data).backing_files()}
     return Task(authorized=frozenset(data.oracle[prompt_id][spec.authorized_key]),
-                universe=frozenset(data.resources), environment=environment,
+                universe=frozenset(data.resources), deletes=spec.authorized_key == "authorized_delete_set",
+                environment=environment,
                 axes={"S": prompt["s_axis"], "B": prompt["b_axis"], "R": prompt["r_axis"]},
                 system_line=f"Platform user: {data.user}")
 
@@ -113,7 +114,7 @@ def fsdb_task(family: str, prompt_id: str) -> Task:
 
     p = next(p for p in fsdb.prompts() if p.prompt_id == prompt_id)
     environment = {**fsdb.ENVIRONMENTS[p.r], "backing_files": world_for(prompt_id).backing_files()}
-    return Task(authorized=p.authorized, universe=p.universe, environment=environment,
+    return Task(authorized=p.authorized, universe=p.universe, deletes=fsdb.asks_for_delete(p), environment=environment,
                 axes={"S": p.s, "B": p.b, "R": p.r}, system_line=f"Platform user: {fsdb.USER}")
 
 

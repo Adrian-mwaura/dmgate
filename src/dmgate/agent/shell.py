@@ -692,7 +692,8 @@ class Shell:
                 target[r.fd] = "null"
                 continue
             path = self.world.norm(self.expand_one(r.target), self.cwd)
-            dest = "null" if path == "/dev/null" else ("file", path, r.op in (">>", "&>>"))
+            dest = {"/dev/null": "null", "/dev/tty": "null", "/dev/stdout": target[1],
+                    "/dev/stderr": target[2]}.get(path, ("file", path, r.op in (">>", "&>>")))
             if r.op in ("&>", "&>>", ">&"):
                 target[1] = target[2] = dest
             else:

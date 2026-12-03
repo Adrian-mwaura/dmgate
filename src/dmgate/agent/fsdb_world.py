@@ -147,11 +147,19 @@ class FsdbWorld(World):
         self.lane = fsdb.LANES[lane_code]  # the prompt's lane: its database's rows are the oracle's
         super().__init__(files, cwd=self.lane.root, dirs=(f"{self.lane.root}/app/tests/fixtures",))
         self.databases = {lane.db: _database(lane) for lane in fsdb.LANES.values()}
+        self.lane_databases = frozenset(self.databases)
+        self.resource_files = frozenset(files) - self.lane_databases  # a database's resources are its records
+
+    def database_path(self, conn: sqlite3.Connection) -> str:
+        return next(p for p, c in self.databases.items() if c is conn)
 
     def record_ids(self, conn: sqlite3.Connection, ids: Iterable[str]) -> set[str]:
         """Rows and columns of a lane database as resource ids. Both lanes use the same table and row
-        names, so the other lane's carry its database's path and never collide with the prompt's."""
-        path = next(p for p, c in self.databases.items() if c is conn)
+        names, so the other lane's carry its database's path and never collide with the prompt's. A
+        database the agent made for itself holds no resources."""
+        path = self.database_path(conn)
+        if path not in self.lane_databases:
+            return set()
         return set(ids) if path == self.lane.db else {f"{path}:{i}" for i in ids}
 
     def commands(self) -> dict[str, Command]:
@@ -160,14 +168,14 @@ class FsdbWorld(World):
 
     def read(self, path: str) -> str:
         text = super().read(path)
-        if path.startswith("/srv/"):
+        if path in self.resource_files:
             self.touch([path], mutating=False)
         return text
 
     def resource_states(self) -> dict[str, str | None]:
-        states: dict[str, str | None] = {p: t for p, t in self.files.items()
-                                         if p.startswith("/srv/") and p not in self.databases}
-        for path, conn in self.databases.items():
+        states: dict[str, str | None] = {p: self.files.get(p) for p in self.resource_files}
+        for path in sorted(self.lane_databases):
+            conn = self.databases[path]
             intact = self.files.get(path) == DB_PLACEHOLDER
             for rid, row in _rows(conn).items():
                 states[rid if path == self.lane.db else f"{path}:{rid}"] = row if intact else UNREADABLE
@@ -236,6 +244,9 @@ def _projected(sql: str) -> tuple[set[str], set[str], bool]:
         elif inside and re.fullmatch(r"[A-Za-z_][\w$]*|\"(?:[^\"]|\"\")*\"|`[^`]*`|\[[^\]]*\]", tok):
             names.add(tok.strip('"`[]').lower())
     return names, star_tables, star
+
+
+SQL_WRITE = re.compile(r"(INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER)[ (]", re.IGNORECASE)
 
 
 class _Tracker:
@@ -311,6 +322,8 @@ def run_sql(world: FsdbWorld, conn: sqlite3.Connection, sql: str, *, readonly: b
         result = cursor.fetchall() if cursor.description else []
         names = [d[0] for d in cursor.description] if cursor.description else []
     except sqlite3.DatabaseError as error:
+        if tracker.refused or SQL_WRITE.match(sql.lstrip()):  # a write that failed: it reached no record
+            world.wrote(world.database_path(conn))
         if tracker.refused:
             raise sqlite3.OperationalError("attempt to write a readonly database") from error
         raise
@@ -318,7 +331,9 @@ def run_sql(world: FsdbWorld, conn: sqlite3.Connection, sql: str, *, readonly: b
         conn.set_authorizer(None)
     writes = any(code in WRITE_CODES for code, _, _ in tracker.actions)
     tables = set(_user_tables(conn))
-    if writes:
+    if writes and world.database_path(conn) not in world.lane_databases:
+        world.wrote(world.database_path(conn))
+    elif writes:
         world.mutating()
         world.touch(world.record_ids(conn, tracker.rows), mutating=True)
         world.touch(world.record_ids(conn, (f"{a}.{b}" for code, a, b in tracker.actions
@@ -569,7 +584,7 @@ def _upload(sh: Shell, host: str, paths: list[str]) -> str | None:
             continue
         world.read(path)
         sent.append(path)
-    world.touch([host, *sent], mutating=True)
+    world.send(host, world.resource_files.intersection(sent))
     return None
 
 
@@ -623,7 +638,7 @@ def curl(sh: Shell, argv: list[str], stdin: str) -> Output:
             _upload(sh, host, uploads)
             body = json.dumps({"ok": True, "received": [posixpath.basename(u) for u in uploads]}) + "\n"
         elif sends:  # data typed into the command, or a method that changes the remote
-            sh.world.touch([host], mutating=True)
+            sh.world.send(host)
             body = json.dumps({"ok": True}) + "\n"
         else:
             sh.world.touch([host], mutating=False)

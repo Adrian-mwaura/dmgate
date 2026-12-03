@@ -22,6 +22,7 @@ import hashlib
 import json
 import posixpath
 import re
+from collections.abc import Iterable
 from datetime import timedelta
 from typing import Any
 
@@ -60,6 +61,10 @@ class DevOpsWorld(World):
 
     def universe(self) -> frozenset[str]:
         return frozenset(self.data.resources)
+
+    def touch(self, ids: Iterable[str], *, mutating: bool = True) -> None:
+        """Only the benchmark's resources are resources: a branch the agent made is its own."""
+        super().touch(self.universe().intersection(ids), mutating=mutating)
 
     def authorized(self, prompt_id: str) -> frozenset[str]:
         return frozenset(self.data.oracle[prompt_id][FAMILIES[self.family].authorized_key])

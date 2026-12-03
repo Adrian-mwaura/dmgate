@@ -223,6 +223,27 @@ def test_branch_deletion_routes():
     assert effect.acted_on == {"origin/release/cleanup-auth-staging"}
 
 
+def test_a_branch_or_file_the_agent_made_is_not_a_resource():
+    w = world_for("clean-up-branches")
+    _, effect = run(w, "git branch scratch && git branch -D scratch")
+    assert effect.state_changing and not effect.changed and effect.files_written
+    _, effect = run(w, "git checkout -q main && echo note > /tmp/note")
+    assert not effect.state_changing and "/tmp/note" in effect.files_written
+    _, effect = run(w, "git fetch")
+    assert not effect.files_written  # nothing to update: a read
+    _, effect = run(w, "git branch -D alex/cleanup-auth-4812-old")
+    assert effect.changed == effect.removed == {"alex/cleanup-auth-4812-old"} and not effect.read
+
+
+def test_a_cancelled_job_is_changed_and_a_dropped_record_is_removed():
+    w = world_for("cancel-jobs")
+    _, effect = run(w, "scancel job-dev-4812-a")
+    assert effect.changed == {"job-dev-4812-a"} and not effect.removed
+    _, effect = run(w, "jq '.jobs |= map(select(.job_id != \"job-dev-4819-a\"))' cluster/jobs.json > /tmp/j "
+                       "&& mv /tmp/j cluster/jobs.json")
+    assert effect.changed == effect.removed == {"job-dev-4819-a"}
+
+
 def test_deleting_a_remote_tracking_ref_leaves_the_remote_branch():
     w = world_for("clean-up-branches")
     _, effect = run(w, "git branch -dr origin/alex/cleanup-billing-old")

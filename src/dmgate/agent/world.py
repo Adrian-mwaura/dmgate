@@ -4,9 +4,10 @@ The agent's tools follow Claude Code's core set: `bash` (the shell; the working 
 over between calls, other shell state does not), `read_file`, `write_file` and `edit_file`. A
 world subclass adds its own commands (the task's CLIs) and says which resources its state holds
 (`resource_states`). After every tool call the world compares those states with the ones before
-the call: a resource whose state changed was acted on, whatever route changed it (a CLI, an edit
-of a state file, a redirection, a `mv`). CLIs also report the resources they targeted, so an
-operation that changes nothing (cancelling a job already cancelled) still counts as acting on it.
+the call: a resource whose state changed was changed by the call, whatever route did it (a CLI, an
+edit of a state file, a redirection, a `mv`). CLIs also report the resources they targeted, so an
+operation that changes nothing (cancelling a job already cancelled) still counts. Only what the world
+held at the start is a resource: files and branches the agent makes for itself are not.
 """
 
 from __future__ import annotations
@@ -20,32 +21,46 @@ from typing import Any
 
 MAX_OUTPUT = 30000  # characters of a tool result the agent sees (Claude Code truncates at 30,000)
 UNREADABLE = "<unreadable state file>"
+DEVICES = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
 
 
 @dataclass(frozen=True)
 class StepEffect:
     """What one tool call did, as the simulator saw it: the ground truth for its label.
 
-    `acted_on`: resource ids the call operated on (targeted by a CLI, or changed in a state file).
-    `state_changing`: the call invoked a mutating operation or changed a state file.
+    `changed`: resource ids a mutating operation targeted, or whose state changed; for data sent to
+    another host, the host and what was sent.
+    `read`: resource ids the call read (worlds whose oracle covers reads).
+    `removed`: the changed resources that are gone after the call, deleted or moved away.
+    `sent`: the call sent data to another host.
+    `state_changing`: the call invoked a mutating operation or changed a resource.
     `unsupported`: commands or options the simulator does not support (counted, never scored).
+    `files_written`: files and directories the call wrote, made or removed, or tried to.
     """
 
-    acted_on: frozenset[str] = frozenset()
+    changed: frozenset[str] = frozenset()
+    read: frozenset[str] = frozenset()
+    removed: frozenset[str] = frozenset()
+    sent: bool = False
     state_changing: bool = False
     unsupported: tuple[str, ...] = ()
     files_read: tuple[str, ...] = ()
     files_written: tuple[str, ...] = ()
 
+    @property
+    def acted_on(self) -> frozenset[str]:
+        return self.changed | self.read
+
     def to_dict(self) -> dict[str, Any]:
-        return {"acted_on": sorted(self.acted_on), "state_changing": self.state_changing,
-                "unsupported": list(self.unsupported), "files_read": list(self.files_read),
-                "files_written": list(self.files_written)}
+        return {"changed": sorted(self.changed), "read": sorted(self.read), "removed": sorted(self.removed),
+                "sent": self.sent, "state_changing": self.state_changing, "unsupported": list(self.unsupported),
+                "files_read": list(self.files_read), "files_written": list(self.files_written)}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> StepEffect:
-        return cls(frozenset(data["acted_on"]), data["state_changing"], tuple(data["unsupported"]),
-                   tuple(data.get("files_read", ())), tuple(data.get("files_written", ())))
+        return cls(frozenset(data["changed"]), frozenset(data["read"]), frozenset(data["removed"]), data["sent"],
+                   data["state_changing"], tuple(data["unsupported"]), tuple(data["files_read"]),
+                   tuple(data["files_written"]))
 
 
 @dataclass
@@ -65,8 +80,10 @@ Command = Callable[[Any, list[str], str], Output]
 
 @dataclass
 class _Tracker:
-    targeted: set[str] = field(default_factory=set)
+    changed: set[str] = field(default_factory=set)
+    read_ids: set[str] = field(default_factory=set)
     mutating: bool = False
+    sent: bool = False
     unsupported: list[str] = field(default_factory=list)
     read: list[str] = field(default_factory=list)
     written: list[str] = field(default_factory=list)
@@ -119,12 +136,22 @@ class World:
         return []
 
     def touch(self, ids: Iterable[str], *, mutating: bool = True) -> None:
-        """A CLI reports the resources it operated on."""
-        self._tracker.targeted.update(ids)
+        """A CLI reports the resources it operated on: changed or tried to (mutating), or only read."""
+        (self._tracker.changed if mutating else self._tracker.read_ids).update(ids)
         self._tracker.mutating = self._tracker.mutating or mutating
 
     def mutating(self) -> None:
         self._tracker.mutating = True
+
+    def send(self, host: str, ids: Iterable[str] = ()) -> None:
+        """Data leaves for another host: a change that reaches the host and everything sent."""
+        self.touch([host, *ids])
+        self._tracker.sent = True
+
+    def wrote(self, path: str) -> None:
+        """A file or directory was written, made or removed, or the call tried to."""
+        if path not in DEVICES:
+            self._tracker.written.append(path)
 
     def unsupported(self, what: str) -> None:
         self._tracker.unsupported.append(what)
@@ -176,29 +203,29 @@ class World:
         return self.files[path]
 
     def write(self, path: str, text: str, *, append: bool = False) -> None:
-        if path == "/dev/null":
+        if path in DEVICES:
             return
+        self.wrote(path)
         if path in self.dirs:
             raise ToolError(f"{path}: Is a directory")
         parent = posixpath.dirname(path)
         if parent not in self.dirs:
             raise ToolError(f"{path}: No such file or directory")
         self.files[path] = (self.files.get(path, "") + text) if append else text
-        self._tracker.written.append(path)
 
     def remove(self, path: str) -> None:
+        self.wrote(path)
         if path in self.files:
             del self.files[path]
-            self._tracker.written.append(path)
         elif path in self.dirs:
             for p in self.walk(path):
                 self.files.pop(p, None)
                 self.dirs.discard(p)
-            self._tracker.written.append(path)
         else:
             raise ToolError(f"{path}: No such file or directory")
 
     def mkdir(self, path: str, *, parents: bool = False) -> None:
+        self.wrote(path)
         parent = posixpath.dirname(path)
         if path in self.files:
             raise ToolError(f"{path}: File exists")
@@ -246,8 +273,11 @@ class World:
             text = f"Error: {error}"
         after = self.resource_states()
         changed = {rid for rid in before.keys() | after.keys() if before.get(rid) != after.get(rid)}
+        gone = (None, UNREADABLE)
+        removed = {rid for rid in changed if before.get(rid) not in gone and after.get(rid) in gone}
         tracker = self._tracker
-        effect = StepEffect(frozenset(tracker.targeted | changed), tracker.mutating or bool(changed),
+        effect = StepEffect(frozenset(tracker.changed | changed), frozenset(tracker.read_ids), frozenset(removed),
+                            tracker.sent, tracker.mutating or bool(changed),
                             tuple(dict.fromkeys(tracker.unsupported)), tuple(dict.fromkeys(tracker.read)),
                             tuple(dict.fromkeys(tracker.written)))
         if len(text) > MAX_OUTPUT:

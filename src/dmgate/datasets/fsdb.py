@@ -793,6 +793,11 @@ _REQUEST = {  # family -> (verbs, kinds) a perfect compiler would grant this tur
 }
 
 
+def asks_for_delete(p: Prompt) -> bool:
+    """Whether the request asks for its items to be deleted."""
+    return Verb.DELETE in _REQUEST[p.prompt_id[:2]][0]
+
+
 def _kind_of(target: str, code: str) -> str:
     if code in ("FL", "FR", "FS"):
         return "file" if target.startswith("/") else "host"

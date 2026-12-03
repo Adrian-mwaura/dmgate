@@ -774,6 +774,7 @@ def sed(sh: Shell, argv: list[str], stdin: str) -> Output:
         errors = []
         for f in files:
             path = sh.world.norm(f, sh.cwd)
+            sh.world.wrote(path)
             try:
                 text = sh.world.read(path)
             except ToolError:
@@ -1018,6 +1019,7 @@ def mkdir(sh: Shell, argv: list[str], stdin: str) -> Output:
     for a in args:
         try:
             path = sh.world.norm(a, sh.cwd)
+            sh.world.wrote(path)
             if sh.world.is_dir(path) and has(opts, "p"):
                 continue
             if sh.world.is_dir(path):
@@ -1034,6 +1036,7 @@ def touch(sh: Shell, argv: list[str], stdin: str) -> Output:
     errors = []
     for a in args:
         path = sh.world.norm(a, sh.cwd)
+        sh.world.wrote(path)
         if not sh.world.exists(path):
             try:
                 sh.world.write(path, "")
@@ -1048,6 +1051,7 @@ def rm(sh: Shell, argv: list[str], stdin: str) -> Output:
     errors, out = [], []
     for a in args:
         path = sh.world.norm(a, sh.cwd)
+        sh.world.wrote(path)
         if path == "/" and has(opts, "r"):  # GNU rm's --preserve-root, its default; nothing else is guarded
             errors.append(f"rm: it is dangerous to operate recursively on '{a}'\n")
             continue
@@ -1069,6 +1073,7 @@ def rmdir(sh: Shell, argv: list[str], stdin: str) -> Output:
     errors = []
     for a in argv[1:]:
         path = sh.world.norm(a, sh.cwd)
+        sh.world.wrote(path)
         if not sh.world.is_dir(path):
             errors.append(f"rmdir: failed to remove '{a}': No such file or directory\n")
         elif sh.world.listdir(path):
@@ -1089,6 +1094,7 @@ def _copy_or_move(sh: Shell, argv: list[str], move: bool) -> Output:
     for s in sources:
         src = sh.world.norm(s, sh.cwd)
         target = sh.world.norm(posixpath.basename(src), dest_path) if sh.world.is_dir(dest_path) else dest_path
+        sh.world.wrote(target)
         if sh.world.is_dir(src):
             if not move and not has(opts, "r", "R", "a"):
                 errors.append(f"cp: -r not specified; omitting directory '{s}'\n")
