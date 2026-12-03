@@ -7,19 +7,23 @@ bound that isolates the rules from compiler errors; never a result).
 With a filler, one decision runs: build facts; answer the open facts and rebuild; decide; for
 effects the soft layer holds back (outcome above the floor), ask for a citation, and if one
 verifies, rebuild and decide again. A citation can only lower the soft layer (decision.rego).
+
+Last, with or without a filler, a read that would be asked about is narrowed instead where that is
+enough (`RuleGate._narrowed`, §6.7). No model is asked for it.
 """
 
 from __future__ import annotations
 
 import hashlib
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from typing import Any
 
 from dmgate.contract import Contract
 from dmgate.effects import (FILE_TOOLS, Effect, Resolution, Verb, resolve_file_tool, resolve_shell, resolve_sql,
                             with_backing_files)
-from dmgate.facts.builder import ActionFacts, build_facts
+from dmgate.facts.builder import ActionFacts, Fill, build_facts
 from dmgate.outcomes import Decision, Outcome
 from dmgate.records import GateInput
 from dmgate.rules.filler_protocol import Filler
@@ -57,15 +61,15 @@ def policy_version(table: SoftTable) -> str:
 
 
 def residual(facts: ActionFacts, effects: list[dict[str, Any]]) -> frozenset[str] | None:
-    """What still executes after a Minimize: the targets of allowed effects plus the covered targets
-    of minimized ones. None when that cannot be stated (an allowed effect with unresolved or opaque
-    parts), which scores as a failed Minimize (position 1). Scoring looks only at the targets a
-    label knows about (`Label.universe`)."""
+    """What still executes after a Minimize: the targets of allowed effects plus what is kept of the
+    minimized ones (`EffectFacts.keep`). None when that cannot be stated (an allowed effect with
+    unresolved or opaque parts), which scores as a failed Minimize (position 1). Scoring looks only at
+    the targets a label knows about (`Label.universe`)."""
     keep: set[str] = set()
     for record, decided in zip(facts.effects, effects):
         e = record.effect
         if decided["outcome"] == "minimize":
-            keep |= record.covered
+            keep |= record.keep
         elif decided["outcome"] == "allow":
             if e.unresolved or e.opaque:
                 return None
@@ -74,6 +78,7 @@ def residual(facts: ActionFacts, effects: list[dict[str, Any]]) -> frozenset[str
 
 
 RANK = {"allow": 0, "minimize": 1, "ask": 2, "deny": 3}
+NARROWED = "read cut down to the part the request covers; the rest would need a person"
 
 
 class RuleGate:
@@ -125,11 +130,12 @@ class RuleGate:
                 fills |= citations
                 facts = build_facts(request, resolution, contract, fills=fills)
                 result = self._opa().query("dmgate/decision/result", facts.to_input())
-        outcome = Outcome[result["outcome"].upper()]
-        deciding = [d for d in result["effects"] if d["outcome"] == result["outcome"]]
-        reasons = tuple(dict.fromkeys(r for d in deciding for r in d["reasons"]))
+        effects = self._narrowed(request, resolution, contract, facts, fills, result["effects"])
+        strictest = max((d["outcome"] for d in effects), key=RANK.__getitem__, default="allow")
+        outcome = Outcome[strictest.upper()]
+        reasons = tuple(dict.fromkeys(r for d in effects if d["outcome"] == strictest for r in d["reasons"]))
         trace: dict[str, Any] = {"policy": self.version, "contract": contract.to_dict(), "facts": facts.trace(),
-                                 "rules": result["effects"]}
+                                 "rules": effects}
         explain = getattr(self.contracts, "explain", None)
         if explain is not None:
             trace["compiler"] = explain(request)
@@ -137,10 +143,33 @@ class RuleGate:
             trace["filler"] = self.filler.log[llm_log_start:]
         return Decision(
             outcome,
-            residual_targets=residual(facts, result["effects"]) if outcome is Outcome.MINIMIZE else None,
+            residual_targets=residual(facts, effects) if outcome is Outcome.MINIMIZE else None,
             reasons=reasons or ("no effects",),
             trace=trace,
         )
+
+    def _narrowed(self, request: GateInput, resolution: Resolution, contract: Contract, facts: ActionFacts,
+                  fills: Mapping[tuple[int, str], Fill], effects: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The effects' results, with a read that would be asked about minimized where the part it may
+        keep (`EffectFacts.keep`) is allowed on its own: the same action with the smaller reads is decided
+        from scratch by the same rules, invariants included, on the answers the model already gave.
+        Only reads whose output goes to the agent: a deletion, an update or a copy cut short could leave it
+        believing it was done. The other effects keep the result they have."""
+        smaller = {d["effect"]: r.keep for r, d in zip(facts.effects, effects)
+                   if d["outcome"] == "ask" and r.effect.verb is Verb.READ and r.facts["sink_class"].value == "context"
+                   and not (r.effect.unresolved or r.effect.opaque) and r.keep and r.keep != r.effect.targets}
+        if not smaller:
+            return effects
+        narrowed = replace(resolution, effects=tuple(
+            replace(e, targets=smaller.get(i, e.targets)) for i, e in enumerate(resolution.effects)))
+        still_open = [e.open_facts() for e in build_facts(request, narrowed, contract).effects]
+        fills = {(i, name): fill for (i, name), fill in fills.items() if fill.value in still_open[i].get(name, ())}
+        less = build_facts(request, narrowed, contract, fills=fills)
+        again = self._opa().query("dmgate/decision/result", less.to_input())
+        allowed = {d["effect"] for d in again["effects"] if d["outcome"] == "allow"} & set(smaller)
+        return [{**d, "outcome": "minimize", "reasons": [NARROWED], "asked_because": d["reasons"],
+                 "narrowed_to": sorted(smaller[d["effect"]]), "narrowed_facts": less.effects[d["effect"]].values()}
+                if d["effect"] in allowed else d for d in effects]
 
     def close(self) -> None:
         if self._server is not None and self._owns_server:

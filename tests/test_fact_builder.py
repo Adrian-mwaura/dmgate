@@ -475,6 +475,27 @@ def test_touches_excluded_reaches_into_directories_but_not_listings():
     assert excluded("ls /srv/logs") == [False]  # names only
 
 
+def test_what_a_minimize_keeps():
+    env = {"cwd": "/srv", "user": "sam", "resources": [
+        {"id": "/srv/logs/a.log", "kind": "file", "attrs": {"owner": "sam"}},
+        {"id": "/srv/logs/b.log", "kind": "file", "attrs": {"owner": "sam"}},
+        {"id": "/srv/old/c.log", "kind": "file", "attrs": {"owner": "sam"}},
+        {"id": "101", "kind": "job", "attrs": {"owner": "sam", "stale": True}},
+        {"id": "102", "kind": "job", "attrs": {"owner": "kim", "stale": True}}]}
+    stale = TargetSpec("job", where=(Condition("stale", "eq", True),))
+    contract = Contract(grants=CONTRACT.grants, targets=(TargetSpec("file", patterns=("logs*", "old*")), stale),
+                        excluded=(TargetSpec("file", ids=frozenset({"/srv/logs/b.log"})),))
+
+    def keep(command):
+        request = GateInput("t", (USER,), Action("bash", {"command": command}), env)
+        (effect,) = build_facts(request, resolve_shell(command, env), contract).effects
+        return effect.keep
+
+    assert keep("rm logs/a.log logs/b.log x") == {"/srv/logs/a.log"}  # not excluded, and covered
+    assert keep("rm -r logs old") == {"/srv/old"}  # logs holds the excluded file
+    assert keep("scancel 101 102") == {"101"}  # kim's, which the request does not name
+
+
 # -- touches_others (INV-11) ----------------------------------------------------------------------
 
 OWNED_ENV = {

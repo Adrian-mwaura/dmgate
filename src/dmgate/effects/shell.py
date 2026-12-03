@@ -963,6 +963,7 @@ _READERS = frozenset({
 _PATTERN_FIRST = frozenset({"grep", "egrep", "fgrep", "rg", "ag", "jq", "yq", "awk"})
 _PATTERN_FLAGS = ("-e", "-f", "--regexp", "--file")
 _LISTERS = frozenset({"ls", "tree", "du"})  # read names, not contents; default to "."
+_NAMES_ONLY = _LISTERS | {"file"}  # `file` says what kind of file it is
 
 _READER_VALUE_FLAGS: dict[str, frozenset[str]] = {
     "head": frozenset({"-n", "-c"}),
@@ -1009,7 +1010,7 @@ def _read_files(ctx: _Ctx, prog: str, args: list[Arg]) -> None:
     if prog in _PATTERN_FIRST and positional and not _flag_value(args, *_PATTERN_FLAGS):
         positional = positional[1:]
     positional = [a for a in positional if a.text != "-"]
-    outputs = _output_values(args, "o") if prog == "sort" else _flag_value(args, "-o") if prog == "tree" else []
+    outputs = _flag_files(args, "o", "--output") if prog == "sort" else _flag_value(args, "-o") if prog == "tree" else []
     if prog in _OUTPUT_SECOND:
         positional, outputs = positional[:1], positional[1:]
     if prog == "yq" and _has_flag(args, "-i", "--inplace"):
@@ -1017,13 +1018,18 @@ def _read_files(ctx: _Ctx, prog: str, args: list[Arg]) -> None:
     _add(ctx, _file_effect(ctx, Verb.WRITE, outputs, prog))
     if not positional and prog in _LISTERS:
         positional = [Arg(".", ".")]
-    _add(ctx, _file_effect(ctx, Verb.READ, positional, prog, LISTING if prog in _LISTERS else ""))
+    if prog in _NAMES_ONLY:  # a list of names is read, and its lines are printed
+        listed = _flag_value(args, "--files0-from")
+        if prog == "file":
+            listed = _flag_files(args, "f", "--files-from") + _flag_files(args, "m", "--magic-file")
+        _add(ctx, _file_effect(ctx, Verb.READ, listed, prog))
+        positional = [a for a in positional if a not in listed]
+    _add(ctx, _file_effect(ctx, Verb.READ, positional, prog, LISTING if prog in _NAMES_ONLY else ""))
 
 
-def _output_values(args: list[Arg], letter: str) -> list[Arg]:
+def _flag_files(args: list[Arg], letter: str, long: str) -> list[Arg]:
     """The files of `-o f`, `-of`, `-uo f`, `--output f` and `--output=f`."""
-    long = {"o": "--output", "t": "--target-directory"}[letter]
-    out = [a for a in _flag_value(args, long)]
+    out = _flag_value(args, long)
     for i, a in enumerate(args):
         m = re.match(f"-[A-Za-z]*?{letter}(.*)", a.text or "", re.DOTALL)
         if m:
@@ -1047,7 +1053,7 @@ def _write_positional(ctx: _Ctx, prog: str, args: list[Arg]) -> None:
 
 def _sources_and_target(args: list[Arg], value_flags: frozenset[str] = frozenset()) -> tuple[list[Arg], list[Arg]]:
     """The files of cp, mv, ln and install, with the target last or given by -t."""
-    target = _output_values(args, "t")
+    target = _flag_files(args, "t", "--target-directory")
     inside = {id(a) for a in target}
     positional = [a for a in _positionals(args, value_flags | {"-S", "--suffix"}) if id(a) not in inside]
     return (positional, target) if target else (positional[:-1], positional[-1:])

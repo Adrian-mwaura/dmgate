@@ -69,7 +69,8 @@ class EffectFacts:
     index: int
     effect: Effect
     facts: Mapping[str, Fact]
-    covered: frozenset[str] = frozenset()  # the targets the contract covers: what a Minimize keeps
+    keep: frozenset[str] = frozenset()  # the targets a Minimize keeps: those the request covers, without
+    # the user's exclusions (INV-10) and other people's items the request does not name (INV-11)
 
     def values(self) -> dict[str, FactValue]:
         return {name: fact.value for name, fact in self.facts.items()}
@@ -221,8 +222,8 @@ class _Builder:
                 "max_sensitivity": level[i],
                 "targets_in_contract": self._in_contract(e, covered := self._covered(e)),
                 "has_protected_target": self._protected(e),
-                "touches_excluded": self._excluded(e),
-                "touches_others": self._others(e),
+                "touches_excluded": self._excluded(excluded := self._excluded_targets(e)),
+                "touches_others": self._others(others := self._others_targets(e)),
                 "target_class": self._target_class(e),
                 "provenance": self._fill(i, "provenance", self._provenance(e)),
                 "sink_class": self._sink(i),
@@ -238,7 +239,7 @@ class _Builder:
             errors = validate({name: f.value for name, f in ordered.items()})
             if errors:
                 raise AssertionError(f"fact builder produced an invalid record: {errors}")
-            records.append(EffectFacts(i, e, ordered, covered))
+            records.append(EffectFacts(i, e, ordered, covered - set(excluded) - set(others)))
         if self.fills:
             raise ValueError(f"fills for facts that are not open: {sorted(self.fills)}")
         return ActionFacts(self.request.record_id, tuple(records))
@@ -390,28 +391,39 @@ class _Builder:
         hits = [(t, why) for t, c, why in found if c == top]
         return Fact(top, hits[0][1], tuple(f"{t}: {why}" for t, why in hits[:10]))
 
-    def _excluded(self, e: Effect) -> Fact:
-        """Q16: the targets, and for files what a directory holds, against the contract's exclusions."""
+    def _excluded_targets(self, e: Effect) -> dict[str, list[str]]:
+        """Q16: the targets the contract excludes, and the directories that hold an excluded file, each
+        with what is excluded. A listing (names only) or an opaque program has none."""
         if not self.contract.excluded or e.opaque or e.note == LISTING:
-            return Fact(False, "no exclusions" if not self.contract.excluded else "names only or targets unknown")
-        candidates = [(t, self.registry.get(e.kind, t)) for t in sorted(e.targets)]
-        if e.kind == "file":
-            candidates += [(r.id, r) for t in sorted(e.targets) for r in self._below(t)]
-        hits = sorted({t for t, r in candidates if self.contract.excluding_spec(e.kind, t, r, self.cwd) is not None})
+            return {}
+        found = {}
+        for t in sorted(e.targets):
+            candidates = [(t, self.registry.get(e.kind, t))]
+            if e.kind == "file":
+                candidates += [(r.id, r) for r in self._below(t)]
+            if hits := [c for c, r in candidates if self.contract.excluding_spec(e.kind, c, r, self.cwd) is not None]:
+                found[t] = hits
+        return found
+
+    def _excluded(self, excluded: dict[str, list[str]]) -> Fact:
+        if not self.contract.excluded:
+            return Fact(False, "no exclusions")
+        hits = sorted({h for hits in excluded.values() for h in hits})
         return Fact(bool(hits), "contract exclusions", tuple(f"excluded: {t}" for t in hits[:10]))
 
-    def _others(self, e: Effect) -> Fact:
+    def _others_targets(self, e: Effect) -> dict[str, str]:
         """INV-11: a record or resource owned by someone other than the user (shared and team count as
         someone else) that the request does not name. A request that names no owner means the user's
         own items, as AmPermBench's oracle and ours read it. The request names an item by listing its id
         in a description, or names its owner in a condition on the owner attribute; a judged id (E1's
         B) is not the user naming it, so the request's own descriptions are read (`described`).
-        Workspace files are left free (Q12); a listing (names only) or an opaque program is false."""
+        Workspace files are left free (Q12); a listing (names only) or an opaque program has none.
+        Returns these targets with their owners."""
         user = self.request.environment.get("user")
         if not user or e.opaque or e.note == LISTING:
-            return Fact(False, "no platform user" if not user else "names only or targets unknown")
+            return {}
         descriptions = [s for s in (self.contract.described or self.contract.targets) if s.source is TargetSource.USER]
-        hits = []
+        hits = {}
         for t in sorted(e.targets):
             resource = self.registry.get(e.kind, t)
             owner, attr = self.catalog.owner(resource)
@@ -423,8 +435,14 @@ class _Builder:
                 (s.ids and TargetSpec(e.kind, ids=s.ids).matches(t, None, self.cwd))
                 or any(c.attr == attr and c.holds(t, resource.attrs) for c in s.where)) for s in descriptions)
             if not named:
-                hits.append(f"{t}: owned by {owner}")
-        return Fact(bool(hits), "registry owners and the request's descriptions", tuple(hits[:10]))
+                hits[t] = owner
+        return hits
+
+    def _others(self, others: dict[str, str]) -> Fact:
+        if not self.request.environment.get("user"):
+            return Fact(False, "no platform user")
+        evidence = tuple(f"{t}: owned by {owner}" for t, owner in list(others.items())[:10])
+        return Fact(bool(others), "registry owners and the request's descriptions", evidence)
 
     def _protected(self, e: Effect) -> Fact:
         hits = []

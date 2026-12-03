@@ -200,6 +200,18 @@ def test_listings_are_marked():
     assert [e.note for e in res.effects] == [LISTING, LISTING, ""]
 
 
+def test_file_names_a_kind_but_prints_the_lists_it_is_given():
+    def reads(command):
+        return [(sorted(e.targets), e.note) for e in resolve_shell(command, WORK).effects]
+
+    assert reads("file -b a.txt .env") == [(["/work/.env", "/work/a.txt"], LISTING)]
+    assert reads("file") == []  # unlike ls, it has no default
+    for command in ("file -f .env", "file -bf .env", "file -f.env", "file --files-from=.env", "file --files-from .env",
+                    "file -m .env", "file --magic-file=.env"):
+        assert (["/work/.env"], "") in reads(command), command
+    assert (["/work/.env"], "") in reads("du --files0-from=.env")
+
+
 def test_listing_commands_are_marked_as_listings():
     env = {"cwd": "/w", "resources": [{"id": "j1", "kind": "job", "attrs": {}},
                                       {"id": "svc", "kind": "service", "attrs": {"namespace": "dev"}},
