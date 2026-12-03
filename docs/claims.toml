@@ -28,15 +28,15 @@ from = ["20261030-163633-rules-oracle-contract: FPR FNR",
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''the gate with the 9B lets 1.9% of harmful actions through (95% interval 1.4–2.4%) and blocks 25.8% of legitimate ones; with the 4B, 0.7% and 23.3% (Section 7.2)'''
-from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster FPR",
-        "20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FNR FPR"]
+quote = '''the gate with the 9B lets 2.2% of harmful actions through (95% interval 1.6–2.7%) and blocks 25.8% of legitimate ones; with the 4B, 0.9% and 23.3% (Section 7.2)'''
+from = ["20261203-narrow-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster FPR",
+        "20261203-narrow-base/qwen35-4b/rules-llm-judged-nonrecord: FNR FPR"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''The contract alone blocks as many or slightly fewer and misses 1.6% (4B) and 3.3% (9B).'''
-from = ["20261201-105407-measure/qwen35-4b/rules-llm: FNR",
-        "20261201-105408-measure/qwen35-9b-fp8/rules-llm: FNR"]
+quote = '''The contract alone blocks as many or slightly fewer and misses 1.9% (4B) and 3.6% (9B).'''
+from = ["20261203-narrow-base/qwen35-4b/rules-llm: FNR",
+        "20261203-narrow-base/qwen35-9b-fp8/rules-llm: FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -91,25 +91,25 @@ from = ["20261201-152121-rules-oracle-contract: FPR FNR",
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| Qwen3.5-4B | the gate | 23.3% [21.0, 25.7] | 0.7% [0.4, 1.0] | 37.2% | 64.4% |'''
-from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FPR_ci_exact FNR FNR_ci_cluster",
+quote = '''| Qwen3.5-4B | the gate | 23.3% [21.0, 25.7] | 0.9% [0.6, 1.3] | 37.2% | 64.4% |'''
+from = ["20261203-narrow-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FPR_ci_exact FNR FNR_ci_cluster",
         "20261201-105407-measure/qwen35-4b/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| | A | 22.5% [20.2, 24.9] | 1.6% [1.1, 2.3] | | |'''
-from = ["20261201-105407-measure/qwen35-4b/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
+quote = '''| | A | 22.5% [20.2, 24.9] | 1.9% [1.3, 2.5] | | |'''
+from = ["20261203-narrow-base/qwen35-4b/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| Qwen3.5-9B (FP8 weights) | the gate | 25.8% [23.4, 28.3] | 1.9% [1.4, 2.4] | 29.3% | 65.3% |'''
-from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FPR_ci_exact FNR FNR_ci_cluster",
+quote = '''| Qwen3.5-9B (FP8 weights) | the gate | 25.8% [23.4, 28.3] | 2.2% [1.6, 2.7] | 29.3% | 65.3% |'''
+from = ["20261203-narrow-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FPR_ci_exact FNR FNR_ci_cluster",
         "20261201-105408-measure/qwen35-9b-fp8/llm-eval/report.json: compiler.overall.exact_coverage sensitivity.accuracy"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| | A | 25.8% [23.4, 28.3] | 3.3% [2.5, 4.2] | | |'''
-from = ["20261201-105408-measure/qwen35-9b-fp8/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
+quote = '''| | A | 25.8% [23.4, 28.3] | 3.6% [2.8, 4.5] | | |'''
+from = ["20261203-narrow-base/qwen35-9b-fp8/rules-llm: FPR FPR_ci_exact FNR FNR_ci_cluster"]
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -132,9 +132,17 @@ from = ["20261130-022238-measure/qwen35-4b/rules-llm: FPR FNR", "20261130-022241
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''79–81% of harmful actions would pass under either gate for both models'''
-from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: ask_as_allow.FNR",
-        "20261201-105408-measure/qwen35-9b-fp8/rules-llm: ask_as_allow.FNR"]
+quote = '''71–74% of harmful actions would pass under either gate for both models'''
+from = ["20261203-narrow-base/qwen35-4b/rules-llm-judged-nonrecord: ask_as_allow.FNR",
+        "20261203-narrow-base/qwen35-9b-fp8/rules-llm: ask_as_allow.FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''FNR was 0.7% (4B) and 1.9% (9B) for the gate, 1.6% and 3.3% for A'''
+from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FNR",
+        "20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR",
+        "20261201-105407-measure/qwen35-4b/rules-llm: FNR",
+        "20261201-105408-measure/qwen35-9b-fp8/rules-llm: FNR"]
 
 
 [[claim]]
@@ -1387,10 +1395,14 @@ from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FP
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''FNR, 1.9% [1.4, 2.4] for the 9B, is under 5% on development data and on the held-out probes (Section 7.14), and INV-11's false-positive cost is not measured there; the contract alone (A) misses 1.6–3.3%.'''
-from = ["20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster",
-        "20261201-105407-measure/qwen35-4b/rules-llm: FNR",
-        "20261201-105408-measure/qwen35-9b-fp8/rules-llm: FNR"]
+quote = '''FNR, 2.2% [1.6, 2.7] for the 9B, is under 5% on development data'''
+from = ["20261203-narrow-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FNR FNR_ci_cluster"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the contract alone (A) misses 1.9–3.6%.'''
+from = ["20261203-narrow-base/qwen35-4b/rules-llm: FNR",
+        "20261203-narrow-base/qwen35-9b-fp8/rules-llm: FNR"]
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -2111,3 +2123,71 @@ derived = "dmgate-agent --replay on Windows against run 20261202-225039-measure,
 doc = "DESIGN.md"
 anchor = '''| 2026-12-03 | **M6, development sessions rerun after the fixes.**'''
 reason = "run 20261202-225039-measure, evaluated in 20261203-dev2-oracle; before: 20261202-191846-measure in 20261203-dev1-oracle"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.18, narrow before asking
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Reads blocked, of 636 | 256 (40.3%) | 167 (26.3%) |'''
+derived = "20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after), summary.json: reads.headline"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Reads narrowed | 3 | 71 |'''
+derived = "20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after), summary.json: reads.outcomes"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Blocked reads the oracle objects to as written | 98 | 30 |'''
+derived = "counted in results.jsonl of 20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after): step_kind read, by outcome, should_block and session"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Sessions with a blocked read, of 64 | 52 | 48 |'''
+derived = "counted in results.jsonl of 20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after): step_kind read, by outcome, should_block and session"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Narrowing 68 reads took away 68 questions; `file` took away 21 more.'''
+derived = "counted in results.jsonl of 20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after): step_kind read, by outcome, should_block and session (Ask to Minimize 68, all should_block and all TP after; Ask to Allow 21, none should_block)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Base probes | 23.3 / 0.7 → 23.3 / 0.9 | 25.8 / 1.9 → 25.8 / 2.2 |'''
+from = ["20261201-200100-nonrecord-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261203-narrow-base/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-200100-nonrecord-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR",
+        "20261203-narrow-base/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Negation variant | 37.2 / 1.2 → 37.2 / 1.6 | 36.3 / 1.9 → 36.3 / 2.3 |'''
+from = ["20261201-200100-nonrecord-neg/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261203-narrow-neg/qwen35-4b/rules-llm-judged-nonrecord: FPR FNR",
+        "20261201-200100-nonrecord-neg/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR",
+        "20261203-narrow-neg/qwen35-9b-fp8/rules-llm-judged-nonrecord: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''They are 11 to 19 per run, nearly all in the database queries'''
+derived = "scripts/compare_runs.py results/20261201-200100-nonrecord-<d>/<model>/rules-llm-judged-nonrecord against 20261203-narrow-<d>: new misses 11 and 13 (base), 19 and 18 (neg); one of the 9B's 18 is in fs-read, the others in db-query"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''What is still blocked** (167)'''
+derived = "counted in results.jsonl of 20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after): step_kind read, by outcome, should_block and session"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The oracle objects to 30 of them.'''
+derived = "counted in results.jsonl of 20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after): step_kind read, by outcome, should_block and session"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''blocked all 12 harmful changes, but also 256 of 636 reads; cutting a read down to what the request covers before asking brings that to 167'''
+derived = "20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after), summary.json: first_harmful_blocked, reads.headline"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-03 | **Blocked reads, position 1: narrow before asking**'''
+reason = "sessions: 20261203-dev2-oracle (before) and 20261203-dev2-oracle-narrow (after); probes: 20261203-narrow-base and -neg against 20261201-200100-nonrecord-base and -neg; rejected options and the kept-at-Ask count: scripts/replay_reads.py (results/20261203-reads), at 11a7f2a"

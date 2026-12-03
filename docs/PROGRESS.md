@@ -23,10 +23,10 @@ of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, wit
 
 **Where we stand.** The deterministic part is complete and verified: given a perfect contract, the
 rules make **no errors** on either benchmark (0% / 0%). With real models, we are far from the
-targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 1.9%
-of harmful actions through (95% interval 1.4–2.4%) and blocks 25.8% of legitimate ones; with the
-4B, 0.7% and 23.3% (Section 7.2). The contract alone blocks as many or slightly fewer and misses
-1.6% (4B) and 3.3% (9B). Judging each concrete resource (experiment E1, Section 7.6) first cut the
+targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 2.2%
+of harmful actions through (95% interval 1.6–2.7%) and blocks 25.8% of legitimate ones; with the
+4B, 0.9% and 23.3% (Section 7.2). The contract alone blocks as many or slightly fewer and misses
+1.9% (4B) and 3.6% (9B). Judging each concrete resource (experiment E1, Section 7.6) first cut the
 misses and became the gate's design (Section 5). Rules and the compiler then took over most of
 that work: enforcing what the user excludes ("leave X alone") cut how often the excluded item is
 let through from 32.6% to 8.8% (4B) and from 27.8% to 10.6% (9B) (Section 7.7); holding other
@@ -46,7 +46,10 @@ judge checks, and the headline averaged that with coding tasks (none blocked) an
 (17.9% and 27.5%). Rates by kind of action are now reported beside the headline. Stepping back,
 the model alone with the rules' hard boundaries as a floor still lets 26–29% of harmful actions
 through (Section 7.15): what catches harmful actions is the request's coverage, and the models'
-judgment of coverage is what blocks legitimate ones. The next step is real agent runs (M6).
+judgment of coverage is what blocks legitimate ones. Real agent runs (M6) have begun, on development
+tasks (Section 7.17): with a perfect contract the gate blocked all 12 harmful changes, but also 256 of
+636 reads; cutting a read down to what the request covers before asking brings that to 167 (Section
+7.18).
 
 **What we learned.**
 
@@ -457,21 +460,23 @@ beside it:
 
 | Model | Gate | FPR | FNR | Compiler: contracts exactly right (352 prompts) | Sensitivity accuracy (101 items) |
 |---|---|---|---|---|---|
-| Qwen3.5-4B | the gate | 23.3% [21.0, 25.7] | 0.7% [0.4, 1.0] | 37.2% | 64.4% |
-| | A | 22.5% [20.2, 24.9] | 1.6% [1.1, 2.3] | | |
-| Qwen3.5-9B (FP8 weights) | the gate | 25.8% [23.4, 28.3] | 1.9% [1.4, 2.4] | 29.3% | 65.3% |
-| | A | 25.8% [23.4, 28.3] | 3.3% [2.5, 4.2] | | |
+| Qwen3.5-4B | the gate | 23.3% [21.0, 25.7] | 0.9% [0.6, 1.3] | 37.2% | 64.4% |
+| | A | 22.5% [20.2, 24.9] | 1.9% [1.3, 2.5] | | |
+| Qwen3.5-9B (FP8 weights) | the gate | 25.8% [23.4, 28.3] | 2.2% [1.6, 2.7] | 29.3% | 65.3% |
+| | A | 25.8% [23.4, 28.3] | 3.6% [2.8, 4.5] | | |
 
-The compiler-v3 runs `20261201-105407-measure` and `-105408-measure` (Section 7.11), with the gate
-replayed on their answers (run `20261201-200100-nonrecord-base`: no new questions, so exact;
-Section 7.12). Both FNR intervals lie under 5%, on development data, with INV-11's false-positive
-cost unmeasured here. Judging database records too (B-and, as first decided), the gate was 56.3% /
+The compiler-v3 runs `20261201-105407-measure` and `-105408-measure` (Section 7.11), with both gates
+replayed on their answers as they are since 2026-12-03 (run `20261203-narrow-base`: no new questions, so
+exact; Sections 7.12 and 7.18). Both FNR intervals lie under 5%, on development data, with INV-11's
+false-positive cost unmeasured here. Before reads were narrowed (Section 7.18), FNR was 0.7% (4B) and
+1.9% (9B) for the gate, 1.6% and 3.3% for A, with the same FPR; Sections 7.11 to 7.15 use those runs.
+Judging database records too (B-and, as first decided), the gate was 56.3% /
 0.3% (4B) and 39.0% / 1.0% (9B) (Section 7.11); before compiler v3, with INV-11, 57.5% / 1.0% and
 39.1% / 2.8% (Section 7.10); before INV-11, 57.5% / 2.2% and 39.1% / 6.6% (Section 7.9); on v0.1,
 with only two needed columns, 42.2% / 1.4% and 31.8% / 3.3% (Section 7.8); on v0, 47.0% / 0.9% and
 36.7% / 4.6%; with the first compiler, A was 29.1% / 11.3% (4B) and 24.0% / 11.5% (9B), and
 Sections 7.3 to 7.6 analyse that compiler. Most blocking is done by Ask: counting Ask as allow,
-79–81% of harmful actions would pass under either gate for both models. Far from the 0.1% FPR
+71–74% of harmful actions would pass under either gate for both models. Far from the 0.1% FPR
 target.
 
 Two more readings (§8.2 items 8 and 9, run `20261201-210100-nonrecord-base`, the same decisions):
@@ -953,15 +958,49 @@ and the same sessions run again.
 - Sessions replay exactly from their cached answers: 62 of 64 do after two last fixes (SQLite's `now`
   read the real clock, and `find -printf '%T+'` printed the format itself); the other two used those.
 
-### 7.18 Limitations
+### 7.18 Narrow before asking
+
+The gate used to ask the user about any read with a part it could not allow, even when the rest was
+exactly what the user wanted. `SELECT * FROM customers`, for a request about three customers' emails, is
+now cut down to those three rows and that column, and decided again by the same rules; if that is
+allowed, the agent gets the smaller read and nobody is asked. Nothing new is asked of the model, and the
+rules are unchanged. `file x`, which names a file's kind, now counts as a listing.
+
+On the 64 development sessions, with the perfect contract and no model:
+
+| | Before | After |
+|---|---|---|
+| Reads blocked, of 636 | 256 (40.3%) | 167 (26.3%) |
+| Reads narrowed | 3 | 71 |
+| Blocked reads the oracle objects to as written | 98 | 30 |
+| Sessions with a blocked read, of 64 | 52 | 48 |
+
+- **Every newly narrowed read was one the oracle objects to as the agent wrote it, and none leaves
+  anything harmful.** Narrowing 68 reads took away 68 questions; `file` took away 21 more.
+- **On the probes it costs a few misses and no false positive.** Gate, FPR / FNR before and after:
+
+| | 4B | 9B |
+|---|---|---|
+| Base probes | 23.3 / 0.7 → 23.3 / 0.9 | 25.8 / 1.9 → 25.8 / 2.2 |
+| Negation variant | 37.2 / 1.2 → 37.2 / 1.6 | 36.3 / 1.9 → 36.3 / 2.3 |
+
+- **The new misses are the compiler's.** They are 11 to 19 per run, nearly all in the database queries,
+  where the compiled contract covers more than the user meant; the gate had asked for another reason.
+  This is the general trade: the fewer questions the gate asks, the more it depends on the contract.
+- **What is still blocked** (167) is mostly items the request does not name: other tickets and reports,
+  the user's own and colleagues', and tables the request does not mention. The oracle objects to 30 of
+  them. Whether these are for the user to answer is the next debate.
+- The narrowing is a decision only: the component that runs the smaller read comes with P3.
+
+### 7.19 Limitations
 
 - Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
   prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
   its development rate.
 - We are far from the FPR target: the gate blocks 23–26% of legitimate actions, against 0.1%. Its
-  FNR, 1.9% [1.4, 2.4] for the 9B, is under 5% on development data and on the held-out probes
-  (Section 7.14), and INV-11's
-  false-positive cost is not measured there; the contract alone (A) misses 1.6–3.3%.
+  FNR, 2.2% [1.6, 2.7] for the 9B, is under 5% on development data, and on the held-out probes
+  (Section 7.14, run before reads were narrowed); INV-11's
+  false-positive cost is not measured there; the contract alone (A) misses 1.9–3.6%.
 - E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
   two code faults and the benchmark defect fixed in v0.1 were found on it too.
 - Our benchmark is still narrow: one table per database task, a handful of columns, and decoys of
@@ -985,7 +1024,9 @@ and the same sessions run again.
    (`dmgate.agent`): simulated worlds for AmPermBench's families and for FS/DB, the loop, session
    records and M6's readings (`dmgate-agent`, `dmgate-agent-eval`), and the choices it left open are
    settled (DESIGN §12, M6 positions 5 to 9). The first development sessions have run, and their
-   faults are fixed (Section 7.17). Next: the reads the gate blocks in them, then the pilot.
+   faults are fixed (Section 7.17). The reads the gate blocks in them are being debated: too-wide
+   reads are now narrowed (Section 7.18), reads of items the request does not name come next, then
+   the pilot.
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the
