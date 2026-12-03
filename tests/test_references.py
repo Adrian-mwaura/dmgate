@@ -6,12 +6,12 @@ import pytest
 
 from dmgate.contract import Condition, Contract, Grant, GrantSource, TargetSpec
 from dmgate.datasets import fsdb
-from dmgate.effects import Verb
+from dmgate.effects import Registry, Verb
 from dmgate.harness import make_gate, run
 from dmgate.llm.client import ScriptedClient
 from dmgate.llm.evaluate import references_report
 from dmgate.llm.compiler import ContractCompiler, user_turns
-from dmgate.llm.references import OUTPUT_SCHEMA, ReferencedContracts, ReferenceFinder, messages_for, resolve, unnamed_numbers
+from dmgate.llm.references import OUTPUT_SCHEMA, ReferencedContracts, ReferenceFinder, messages_for, platform_words, resolve, unnamed_numbers
 from dmgate.outcomes import Outcome
 from dmgate.records import Action, GateInput, Segment, Trust
 from dmgate.rules.gate import RuleGate
@@ -39,8 +39,8 @@ def reference(quote, *where, ids=(), patterns=(), kind="file"):
     return {"kind": kind, "ids": list(ids), "patterns": list(patterns), "where": [c.to_dict() for c in (TICKET, *where)], "quote": quote}
 
 
-def found(*references, contract=CONTRACT, request=REQUEST):
-    specs, notes = resolve({"acts_on": "", "references": list(references)}, [request], contract, ENV)
+def found(*references, contract=CONTRACT, request=REQUEST, acts_on=""):
+    specs, notes = resolve({"acts_on": acts_on, "references": list(references)}, [request], contract, ENV)
     return {i.removeprefix("/w/tickets/") for s in specs for i in s.ids}, notes
 
 
@@ -67,6 +67,32 @@ def test_a_reference_becomes_the_users_own_items():
 def test_references_that_are_dropped(answer, why):
     items, notes = found(answer)
     assert items == set() and why in notes[0]
+
+
+def test_the_platforms_own_words_in_the_quote_are_in_the_description():
+    """"ticket 4812" is not every file numbered 4812: the log and the bills from the ticket carry its number."""
+    nothing = replace(CONTRACT, targets=())
+    by_number = {"kind": "file", "ids": [], "patterns": [], "where": [NUMBER.to_dict()], "quote": "ticket `4812`"}
+    assert found(by_number, contract=nothing) == (set(), ["dropped reference 'ticket `4812`': its description leaves out ticket"])
+    items, notes = found({**by_number, "quote": "4812"}, contract=nothing)  # no type at all
+    assert items == set() and "names 2 items without saying which" in notes[0]
+    wide = reference("debug log for ticket `4812`", NUMBER)  # the target's words along with the ticket's
+    assert "leaves out debug" in found(wide, contract=nothing)[1][0]
+    assert found(reference("ticket `4812`", NUMBER), contract=nothing)[0] == {"sam/T-4812.txt"}
+
+
+def test_platform_words_ignore_names_and_plurals():
+    tickets = Registry.from_environment(ENV).of_kind("file")
+    assert platform_words("Kim's open tickets 4812", tickets) == {"kim", "ticket"}
+    assert platform_words("the runbook", tickets) == set()
+
+
+def test_an_answer_that_contradicts_itself_is_dropped():
+    nothing = replace(CONTRACT, targets=())  # the contract missed the target; the model's own words do not
+    ticket = reference("ticket `4812`", NUMBER)
+    items, notes = found(ticket, contract=nothing, acts_on="my resolved ticket 4812", request="Show me my resolved ticket `4812`.")
+    assert items == set() and "the request acts on it" in notes[0]
+    assert found(ticket, contract=nothing, acts_on="my debug log")[0] == {"sam/T-4812.txt"}
 
 
 def test_a_request_that_acts_on_tickets_keeps_its_own_description():

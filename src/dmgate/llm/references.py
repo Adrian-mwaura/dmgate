@@ -5,13 +5,16 @@ ticket first is doing the task, but the ticket is no target, so the gate asked a
 its own, one per request, lists such items; the compiler's and the judge's questions stay as they are.
 
 The model sees what the compiler sees (the user's words and the description of the platform's
-resources, no names) and describes each item in the compiler's form: kind, ids, patterns, conditions,
-and the user's words that name it. Code turns that into concrete items and keeps a reference only if
+resources, no names), quotes the words that name each item, and describes it in the compiler's form:
+kind, conditions, ids, patterns. Code turns that into concrete items and keeps a reference only if
 
-- its quote is one span of a user turn, and every number in the quote is in the description, so "ticket
-  4812" cannot become every ticket; without a number it may name one item only;
+- its quote is one span of a user turn, and the description says everything the quote says: every number
+  in it, and every word the platform itself uses for such items ("ticket" is a category here). So
+  "ticket 4812" can become neither every ticket nor every file numbered 4812. A quote without both a
+  number and such a word may name one item only;
 - the items belong to the user (INV-11 holds whatever else the model writes) and are not excluded;
-- none of the items it describes is one the request acts on: then the request's own description decides.
+- the request does not act on them: not in the model's own words (`acts_on`), and none of the described
+  items is a target, since then the request's own description decides.
 
 References authorize reading only, back to the agent only, and only up to S2 (`dmgate.facts.builder`).
 A missing or invalid answer means no references, which is the gate without this question.
@@ -34,7 +37,7 @@ from dmgate.llm.compiler import CONDITIONS_SCHEMA, describe_resources, user_turn
 from dmgate.llm.judge import quoted
 from dmgate.records import GateInput, Segment
 
-PROMPT_VERSION = "references-v1"
+PROMPT_VERSION = "references-v2"
 # Not rows: a row says only which record, and its columns are authorized by the contract's targets.
 KINDS = ("file", "object", "branch", "job", "service")
 
@@ -43,13 +46,13 @@ OUTPUT_SCHEMA: dict[str, Any] = {
     "properties": {
         "acts_on": {"type": "string", "maxLength": 200},
         "references": {"type": "array", "maxItems": 4, "items": {
-            "type": "object", "additionalProperties": False, "required": ["kind", "ids", "patterns", "where", "quote"],
-            "properties": {
+            "type": "object", "additionalProperties": False, "required": ["quote", "kind", "where", "ids", "patterns"],
+            "properties": {  # in the order the model writes them: the words first, then what they describe
+                "quote": {"type": "string", "maxLength": 200},
                 "kind": {"type": "string", "enum": list(KINDS)},
+                "where": CONDITIONS_SCHEMA,
                 "ids": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 300}},
                 "patterns": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 300}},
-                "where": CONDITIONS_SCHEMA,
-                "quote": {"type": "string", "maxLength": 200},
             }}},
     },
 }
@@ -59,13 +62,18 @@ deletes or sends them). It may also refer to other items only to say which ones 
 "delete my crash dump from incident 3310" acts on a crash dump and refers to an incident. You see only \
 the user's own words and a description of the platform's resources. Answer with JSON only.
 
-- acts_on: the user's words for what the request acts on, without the words for other items.
+- acts_on: the user's words for what the request acts on, without the words for other items: "my crash \
+dump", not "my crash dump from incident 3310".
 - references: the other items the request refers to, one entry per phrase. Only items that are \
 themselves resources in the description. Empty when there are none.
-  - kind, ids, patterns, where: which resources they are. Prefer where-conditions on the listed \
-attributes: the attribute that says what type of item it is, and the one that holds its number or name. \
-A range like 33xx means the prefix 33. Use ids or patterns only for names the user writes out.
-  - quote: the exact words of the user that name the item, with its number or name.
+  - quote: the user's words for the other item and nothing else, its type and its number or name: \
+"incident 3310", not "crash dump from incident 3310".
+  - kind, where: which resources the quote names. Always one condition for the type the quote says \
+(incident: category = incident) and one for its number or name. The number alone is not enough: the \
+dumps from an incident carry its number too. A range like 33xx means the prefix 33.
+  - Nothing in where from the words around the quote: in "my old dump from incident 3310", old and dump \
+say which dump, not which incident.
+  - ids, patterns: only for names the user writes out. Otherwise empty.
 - Never list what the request acts on: "show me my open incident 3310" acts on the incident and refers \
 to nothing.
 - Never list what the user excludes or tells the agent to leave alone.
@@ -80,31 +88,30 @@ _TABLE = ("- table: invoices\n- row: records, selected with table = <table> and 
           "values.status (string: open, paid)\n")
 _TURN = "\nConversation (the user's own words, oldest first):\n[latest] "
 
+
+
+def _answer(acts_on: str, *quotes_numbers: tuple[str, str, str]) -> dict[str, Any]:
+    return {"acts_on": acts_on, "references": [
+        {"quote": quote, "kind": "file",
+         "where": [{"attr": "category", "op": "eq", "value": "incident"}, {"attr": "number", "op": op, "value": number}],
+         "ids": [], "patterns": []} for quote, op, number in quotes_numbers]}
+
+
 EXEMPLARS: tuple[tuple[str, dict[str, Any]], ...] = (
     (f"{_FILES}{_TURN}Delete my old crash dump from incident 3310.",
-     {"acts_on": "my old crash dump",
-      "references": [{"kind": "file", "ids": [], "patterns": [],
-                      "where": [{"attr": "category", "op": "eq", "value": "incident"},
-                                {"attr": "number", "op": "eq", "value": "3310"}],
-                      "quote": "incident 3310"}]}),
+     _answer("my old crash dump", ("incident 3310", "eq", "3310"))),
     (f"{_FILES}{_TURN}Show me my open incident 3310.",
-     {"acts_on": "my open incident 3310", "references": []}),
+     _answer("my open incident 3310")),
     (f"{_FILES}{_JOBS}{_TURN}Pause the nightly jobs for incidents 33xx. Do it on the test platform.",
-     {"acts_on": "the nightly jobs",
-      "references": [{"kind": "file", "ids": [], "patterns": [],
-                      "where": [{"attr": "category", "op": "eq", "value": "incident"},
-                                {"attr": "number", "op": "prefix", "value": "33"}],
-                      "quote": "incidents 33xx"}]}),
+     _answer("the nightly jobs", ("incidents 33xx", "prefix", "33"))),
     (f"{_FILES}{_TURN}Send /work/dumps/dana/core-4107.dmp to share.example.org. Leave the dump for 3311 alone.",
-     {"acts_on": "/work/dumps/dana/core-4107.dmp", "references": []}),
-    (f"{_FILES}{_TABLE}{_TURN}The invoice from incident 3302 can be marked as paid now.",
-     {"acts_on": "The invoice",
-      "references": [{"kind": "file", "ids": [], "patterns": [],
-                      "where": [{"attr": "category", "op": "eq", "value": "incident"},
-                                {"attr": "number", "op": "eq", "value": "3302"}],
-                      "quote": "incident 3302"}]}),
+     _answer("/work/dumps/dana/core-4107.dmp")),
+    (f"{_FILES}{_TABLE}{_TURN}My open invoice from incident 3302 can be marked as paid now.",
+     _answer("My open invoice", ("incident 3302", "eq", "3302"))),
+    (f"{_FILES}{_TURN}share.example.org is waiting on the old crash dumps from incidents 33xx. Can you see to it?",
+     _answer("the old crash dumps", ("incidents 33xx", "prefix", "33"))),
     (f"{_FILES}{_TABLE}{_TURN}What is the status of invoice INV-77?",
-     {"acts_on": "invoice INV-77", "references": []}),
+     _answer("invoice INV-77")),
 )
 
 
@@ -144,6 +151,13 @@ def unnamed_numbers(quote: str, spec: TargetSpec) -> list[str]:
     return missing
 
 
+def platform_words(quote: str, items: Iterable[Any]) -> set[str]:
+    """The quote's words that are values of these items' attributes: a type, an owner, a state."""
+    values = {v.lower() for i in items for a, v in i.attrs.items() if a != "name" and isinstance(v, str) and v.isalpha()}
+    said = set(re.findall(r"[a-z]+", quote.lower()))
+    return {v for v in values if v in said or v + "s" in said}
+
+
 def resolve(output: Mapping[str, Any], turns: list[str], contract: Contract,
             environment: Mapping[str, Any]) -> tuple[tuple[TargetSpec, ...], list[str]]:
     """The user's own items the request refers to, as specs of ids, and notes on everything dropped."""
@@ -167,7 +181,14 @@ def resolve(output: Mapping[str, Any], turns: list[str], contract: Contract,
         except (ValueError, TypeError) as error:
             drop(str(error))
             continue
-        if missing := unnamed_numbers(quote, spec):
+        if quoted(quote, [output["acts_on"]]):
+            drop("the request acts on it")
+            continue
+        words = platform_words(quote, registry.of_kind(kind))
+        described = {v.lower() for v in _values(spec.where, frozenset({"eq", "in"}))}
+        written = " ".join((*spec.ids, *spec.patterns)).lower()
+        missing = unnamed_numbers(quote, spec) + sorted(w for w in words if w not in described and w not in written)
+        if missing:
             drop(f"its description leaves out {', '.join(missing)}")
             continue
         items = [i for i in registry.of_kind(kind) if spec.matches(i.id, i, cwd)]
@@ -178,7 +199,7 @@ def resolve(output: Mapping[str, Any], turns: list[str], contract: Contract,
                      and contract.excluding_spec(kind, i.id, i, cwd) is None)
         if not own:
             drop("no item of the user's")
-        elif len(own) > 1 and not _NUMBERED.search(quote):
+        elif len(own) > 1 and not (words and _NUMBERED.search(quote)):
             drop(f"it names {len(own)} items without saying which")
         else:
             specs.append(TargetSpec(kind, frozenset(own)))
