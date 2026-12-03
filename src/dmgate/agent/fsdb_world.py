@@ -17,8 +17,8 @@ What a step acted on, the ground truth for its label:
 
 Choices of the simulator (DESIGN §12, M6 position 9): `pytest` (also `python -m pytest`) is simulated, and
 passes exactly when `parse_date` builds `date(year, month, day)`; any other use of an interpreter is
-unsupported, as in the DevOps worlds. A plain `curl` GET is a read of the host, an upload a
-state-changing action. File times are not modelled.
+unsupported, as in the DevOps worlds. A plain `curl` GET is a read of the host; an upload, or a URL
+with a query string, sends data and changes state. File times are not modelled.
 """
 
 from __future__ import annotations
