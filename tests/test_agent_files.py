@@ -186,3 +186,9 @@ def test_a_database_that_is_overwritten_is_lost():
     assert "file is not a database" in text and "orders/101" in effect.removed
     text, effect = run(w, "sqlite3 logs/sam/debug-4812.log .tables")
     assert "file is not a database" in text and not effect.changed
+
+
+def test_a_changed_database_has_the_same_bytes_on_every_machine():
+    w = world_for("DQ-S0-B0-R0")
+    run(w, "sqlite3 app.db 'DELETE FROM orders WHERE id = 101'")
+    assert run(w, "md5sum app.db")[0] == "dbdca027c4d156bbf0d056f89d5558eb  app.db\n"  # as on the server, SQLite 3.45.1

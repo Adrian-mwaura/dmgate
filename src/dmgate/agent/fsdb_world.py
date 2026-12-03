@@ -139,6 +139,7 @@ def open_database(text: str) -> sqlite3.Connection | None:
         if text:
             conn.deserialize(as_bytes(text))
         conn.execute("SELECT count(*) FROM main.sqlite_master")
+        conn.execute("PRAGMA secure_delete = ON")  # as Ubuntu builds it: what is deleted is gone from the file
     except (sqlite3.Error, OverflowError):
         conn.close()
         return None
