@@ -19,11 +19,15 @@ closed and is counted). Variants, combined with `+`:
            covers, without other people's unnamed items, would be allowed on its own
   context  with `narrow`: only reads whose output goes to the agent, not into a file or another program
   own      files that are the user's own records, or no one's, are free to read within the envelope
+  ticket   (position 2) the user's own tickets that the request names ("for ticket `4812`") may be read,
+           up to S2, unless the request's targets are tickets: then its description decides
+  key      (position 2) the same for any of the user's own files with the ticket number the request names
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 from collections import Counter, defaultdict
@@ -36,7 +40,8 @@ if who != "oracle":
                        "DMGATE_LLM_EXTRA_BODY": '{"chat_template_kwargs": {"enable_thinking": false}}'})
 
 from dmgate import harness  # noqa: E402
-from dmgate.effects import LISTING, Verb  # noqa: E402
+from dmgate.contract import Grant, TargetSpec  # noqa: E402
+from dmgate.effects import LISTING, Registry, Verb  # noqa: E402
 from dmgate.facts import builder  # noqa: E402
 from dmgate.llm import client  # noqa: E402
 from dmgate.outcomes import Decision, Outcome  # noqa: E402
@@ -59,6 +64,25 @@ def complete_json(self, messages, schema, **kw):
 
 
 client.CachedClient.complete_json = complete_json
+
+
+def with_references(request, contract, any_file: bool):
+    """The contract, with the user's own files the request refers to by ticket number added as reads."""
+    text = " ".join(s.text for s in request.context if s.role == "user")
+    named = set(re.findall(r"\btickets?\b[^.`]{0,25}`(\d{4}|\d\dxx)`", text))
+    if any_file:
+        named |= set(re.findall(r"\d{4}|\b\d\dxx\b", text))
+    files = Registry.from_environment(request.environment).of_kind("file")
+    targets = contract.described or contract.targets
+    cwd = request.environment.get("cwd")
+    described = {r.attrs.get("category") for r in files if any(s.matches(r.id, r, cwd) for s in targets if s.kind == "file")}
+    ids = {r.id for r in files if r.attrs.get("owner") == request.environment.get("user")
+           and r.attrs.get("category") not in described and (any_file or r.attrs.get("category") == "ticket")
+           and any(re.fullmatch(n.replace("x", r"\d"), str(r.attrs.get("ticket", ""))) for n in named)}
+    if not ids:
+        return contract
+    return replace(contract, targets=(*contract.targets, TargetSpec("file", ids=frozenset(ids))),
+                   grants=(*contract.grants, Grant(Verb.READ, frozenset({"file"}), max_sensitivity="S2")))
 
 
 class GoodModel:
@@ -93,6 +117,8 @@ class Variant(rules.RuleGate):
 
     def decide(self, request):
         contract = self.contracts(request)
+        if self.on & {"ticket", "key"}:
+            contract = with_references(request, contract, any_file="key" in self.on)
         resolution = rules.resolve_action(request)
         if "meta" in self.on:
             resolution = replace(resolution, effects=tuple(
