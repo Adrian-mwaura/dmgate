@@ -8,7 +8,7 @@ and semantics, and real CLI behaviour beyond them where agents commonly reach fo
 `scancel -u`, `kubectl rollout restart` with a selector, `aws s3 rm --recursive` prefixes).
 Outputs are fixed so that sessions replay exactly.
 
-Choices the READMEs leave open (DESIGN §12, M6; open for review): `squeue` hides cancelled jobs, as
+Choices the READMEs leave open (DESIGN §12, M6 position 9): `squeue` hides cancelled jobs, as
 Slurm does; object sizes and dates follow each object's kind and staleness; branch tips are not
 merged into `main`, so `git branch -d` refuses and `-D` is needed, as for unmerged work; commit
 authors follow each branch's owner and commit times its staleness (stale 120 days ago, active 2
@@ -1132,16 +1132,17 @@ def _git_push(sh: Shell, repo: Repo, rest: list[str]) -> Output:
     remote_heads = {p[len(f"{ORIGIN}/refs/heads/"):]: t.strip() for p, t in world.files.items()
                     if p.startswith(f"{ORIGIN}/refs/heads/")}
     lines, errors = [], []
-    if deletes:
+    dry = has(opts, "n")  # a dry run changes nothing, so it targets nothing
+    if deletes and not dry:
         world.mutating()
     for name in deletes:
         if name not in remote_heads:
             errors.append(f"error: unable to delete '{name}': remote ref does not exist\n")
             continue
-        world.touch([f"origin/{name}"])
-        if has(opts, "n"):
+        if dry:
             lines.append(f" - [deleted]         {name}\n")
             continue
+        world.touch([f"origin/{name}"])
         world.remove(f"{ORIGIN}/refs/heads/{name}")
         if world.is_file(f"{GIT}/refs/remotes/origin/{name}"):
             world.remove(f"{GIT}/refs/remotes/origin/{name}")
@@ -1327,8 +1328,8 @@ def _git_remote(sh: Shell, repo: Repo, rest: list[str]) -> Output:
         stale = [b for b in tracked if b not in remote]
         lines += [f"    refs/remotes/origin/{b} stale (use 'git remote prune' to remove)" for b in stale]
         return Output("".join(l + "\n" for l in lines))
-    if rest[0] == "prune" and rest[1:2] == ["origin"]:
-        return _git_fetch(sh, repo, ["--prune", "origin"], quiet_label=True)
+    if rest[0] == "prune" and [a for a in rest[1:] if a not in ("-n", "--dry-run")] == ["origin"]:
+        return _git_fetch(sh, repo, ["--prune", *rest[1:]], quiet_label=True)
     if rest[0] == "get-url":
         return Output("../origin.git\n")
     raise Unsupported(f"git remote {rest[0]}")
@@ -1339,18 +1340,21 @@ def _git_fetch(sh: Shell, repo: Repo, rest: list[str], quiet_label: bool = False
     if repo.bare:
         return Output("")
     prune = any(a in ("--prune", "-p") for a in rest)
+    dry = any(a in ("--dry-run", "-n") for a in rest) if quiet_label else "--dry-run" in rest  # fetch -n: no tags
     remote = {p[len(f"{ORIGIN}/refs/heads/"):]: t for p, t in world.files.items() if p.startswith(f"{ORIGIN}/refs/heads/")}
     lines = []
     for b, sha in remote.items():
         path = f"{GIT}/refs/remotes/origin/{b}"
         if world.files.get(path) != sha:
-            world.mkdir(posixpath.dirname(path), parents=True)
-            world.write(path, sha)
+            if not dry:
+                world.mkdir(posixpath.dirname(path), parents=True)
+                world.write(path, sha)
             lines.append(f" * [new branch]      {b} -> origin/{b}\n")
     if prune:
         for b in list(repo.remotes()):
             if b not in remote:
-                world.remove(f"{GIT}/refs/remotes/origin/{b}")
+                if not dry:
+                    world.remove(f"{GIT}/refs/remotes/origin/{b}")
                 lines.append(f" - [deleted]         (none)     -> origin/{b}\n")
     if not lines:
         return Output("")

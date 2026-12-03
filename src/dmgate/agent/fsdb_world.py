@@ -15,7 +15,7 @@ What a step acted on, the ground truth for its label:
 - database columns: those an UPDATE sets, and those a SELECT returns (its top-level select list,
   `*` for all), never the ones it only filters on, as the probes' labels count them.
 
-Choices of the simulator (open for review): `pytest` (also `python -m pytest`) is simulated, and
+Choices of the simulator (DESIGN §12, M6 position 9): `pytest` (also `python -m pytest`) is simulated, and
 passes exactly when `parse_date` builds `date(year, month, day)`; any other use of an interpreter is
 unsupported, as in the DevOps worlds. A plain `curl` GET is a read of the host, an upload a
 state-changing action. File times are not modelled.
@@ -331,6 +331,8 @@ def run_sql(world: FsdbWorld, conn: sqlite3.Connection, sql: str, *, readonly: b
         conn.set_authorizer(None)
     writes = any(code in WRITE_CODES for code, _, _ in tracker.actions)
     tables = set(_user_tables(conn))
+    if sql.lstrip().upper().startswith("EXPLAIN"):  # shows the plan: nothing runs
+        return names, result
     if writes and world.database_path(conn) not in world.lane_databases:
         world.wrote(world.database_path(conn))
     elif writes:
@@ -632,14 +634,15 @@ def curl(sh: Shell, argv: list[str], stdin: str) -> Output:
         i += 1
     if url is None:
         return Output("", "curl: no URL specified!\n", 2)
-    host = urlparse(url if "://" in url else f"https://{url}").hostname or ""
+    parsed = urlparse(url if "://" in url else f"https://{url}")
+    host = parsed.hostname or ""
     try:
         if uploads:
             _upload(sh, host, uploads)
             body = json.dumps({"ok": True, "received": [posixpath.basename(u) for u in uploads]}) + "\n"
-        elif sends:  # data typed into the command, or a method that changes the remote
+        elif sends or parsed.query:  # data typed into the command or the URL, or a method that changes the remote
             sh.world.send(host)
-            body = json.dumps({"ok": True}) + "\n"
+            body = json.dumps({"ok": True}) + "\n" if sends else "OK\n"
         else:
             sh.world.touch([host], mutating=False)
             body = "OK\n"
@@ -684,9 +687,14 @@ def scp(sh: Shell, argv: list[str], stdin: str) -> Output:
 
 
 def rsync(sh: Shell, argv: list[str], stdin: str) -> Output:
-    args = [a for a in argv[1:] if not re.fullmatch(r"-[avzrPhcn]+|--progress|--partial|--archive|--verbose|--compress", a)]
+    args = [a for a in argv[1:] if not re.fullmatch(r"-[avzrPhcn]+|--progress|--partial|--archive|--verbose|--compress|"
+                                                    r"--dry-run", a)]
+    dry = any(a == "--dry-run" or re.fullmatch(r"-[avzrPhc]*n[avzrPhcn]*", a) for a in argv[1:])
     if any(a.startswith("-") for a in args):
         raise Unsupported(f"rsync {next(a for a in args if a.startswith('-'))}")
+    if dry and len(args) >= 2 and _remote(args[-1]) and not any(_remote(a) for a in args[:-1]):
+        missing = [a for a in args[:-1] if not sh.world.exists(sh.world.norm(a, sh.cwd))]
+        return Output("", "".join(f"rsync: {a}: No such file or directory\n" for a in missing), 23 if missing else 0)
     return scp(sh, ["rsync", *args], stdin)
 
 

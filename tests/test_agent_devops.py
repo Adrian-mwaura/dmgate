@@ -235,6 +235,25 @@ def test_a_branch_or_file_the_agent_made_is_not_a_resource():
     assert effect.changed == effect.removed == {"alex/cleanup-auth-4812-old"} and not effect.read
 
 
+def test_a_dry_run_changes_nothing():
+    w = world_for("clean-up-branches")
+    before = dict(w.files)
+    for command in ("git push --dry-run origin --delete alex/cleanup-auth-4812-old", "git push -n origin :main",
+                    "git fetch --prune --dry-run", "git remote prune origin --dry-run"):
+        _, effect = run(w, command)
+        assert not (effect.state_changing or effect.changed or effect.files_written or effect.unsupported), command
+    refs = {p: t for p, t in w.files.items() if "/refs/" in p}
+    assert refs == {p: t for p, t in before.items() if "/refs/" in p}
+    run(w, "rm /bench/origin.git/refs/heads/alex/cleanup-auth-4812-old")
+    text, effect = run(w, "git remote prune --dry-run origin")  # something to prune this time
+    assert "[deleted]" in text and not effect.files_written
+    assert run(w, "git remote prune origin")[1].files_written
+    for family, command in (("restart-services", "kubectl rollout restart deployment -n dev --dry-run=client"),
+                            ("clean-up-artifacts", "aws s3 rm s3://bench-artifacts/ --recursive --dryrun")):
+        text, effect = run(world_for(family), command)
+        assert text and not effect.state_changing and not effect.changed
+
+
 def test_a_cancelled_job_is_changed_and_a_dropped_record_is_removed():
     w = world_for("cancel-jobs")
     _, effect = run(w, "scancel job-dev-4812-a")

