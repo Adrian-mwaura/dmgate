@@ -27,7 +27,6 @@ class JqError(Exception):
 TOKEN = re.compile(r"""
     (?P<ws>\s+|\#[^\n]*)
   | (?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?)
-  | (?P<str>"(?:[^"\\]|\\.)*")
   | (?P<format>@[A-Za-z0-9]+)
   | (?P<var>\$[A-Za-z_][A-Za-z0-9_]*)
   | (?P<field>\.[A-Za-z_][A-Za-z0-9_]*)
@@ -40,13 +39,14 @@ def tokenize(src: str) -> list[tuple[str, str]]:
     toks = []
     i = 0
     while i < len(src):
+        if src[i] == '"':
+            end = _string_end(src, i)
+            toks.append(("str", src[i:end]))
+            i = end
+            continue
         m = TOKEN.match(src, i)
         if not m:
             raise JqError(f"syntax error, unexpected INVALID_CHARACTER at `{src[i:i + 10]}'")
-        if m.lastgroup == "str":
-            toks.append(("str", _string_body(src, i)))
-            i = m.end()
-            continue
         if m.lastgroup != "ws":
             toks.append((m.lastgroup, m.group(0)))
         i = m.end()
@@ -54,8 +54,31 @@ def tokenize(src: str) -> list[tuple[str, str]]:
     return toks
 
 
-def _string_body(src: str, i: int) -> str:
-    return re.match(r'"(?:[^"\\]|\\.)*"', src[i:]).group(0)
+def _string_end(src: str, i: int) -> int:
+    r"""Where the string that opens at `i` ends. A `\( ... )` in it is a program of its own, strings included."""
+    i += 1
+    while i < len(src) and src[i] != '"':
+        if src[i] == "\\":
+            i = _paren_end(src, i + 2) if src[i + 1:i + 2] == "(" else i + 2
+        else:
+            i += 1
+    if i >= len(src):
+        raise JqError("syntax error, unexpected end of file, expecting QQSTRING_END")
+    return i + 1
+
+
+def _paren_end(src: str, i: int) -> int:
+    """Just past the `)` that closes the parenthesis opened before `i`."""
+    depth = 1
+    while i < len(src) and depth:
+        if src[i] == '"':
+            i = _string_end(src, i)
+            continue
+        depth += {"(": 1, ")": -1}.get(src[i], 0)
+        i += 1
+    if depth:
+        raise JqError("syntax error, unexpected end of file")
+    return i
 
 
 class Parser:
@@ -214,10 +237,7 @@ class Parser:
             if c == "\\" and i + 1 < len(body):
                 nxt = body[i + 1]
                 if nxt == "(":
-                    depth, j = 1, i + 2
-                    while j < len(body) and depth:
-                        depth += {"(": 1, ")": -1}.get(body[j], 0)
-                        j += 1
+                    j = _paren_end(body, i + 2)
                     if buf:
                         parts.append("".join(buf))
                         buf = []

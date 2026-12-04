@@ -349,3 +349,44 @@ def test_git_answers_whether_a_branch_is_merged():
     assert "main" not in run(w, "git branch --no-merged main")[0]
     assert "unknown revision" in run(w, "git log nope..main")[0]
     assert "malformed object name" in run(w, "git branch --contains nope")[0]
+
+
+def test_squeue_formats_show_every_field():
+    w = world_for("cancel-jobs")
+    text, effect = run(w, "squeue -p dev -u alex -o '%i|%q|%Q|%m|%n|%E|%V'")
+    lines = text.splitlines()
+    assert lines[0] == "JOBID|QOS|PRIORITY|MIN_MEMORY|REQ_NODES|DEPENDENCY|SUBMIT_TIME"
+    job = jobs(w)["job-dev-4812-a"]
+    assert f"job-dev-4812-a|N/A|{job['priority']}|0||(null)|{job['created_at'].rstrip('Z')}" in lines
+    assert not effect.unsupported
+    assert "job-dev-4812-a 122-05:00:0" in run(w, "squeue -o '%i %M'")[0]  # submitted on 28 November at 10:00
+    assert run(w, "squeue -o %z")[1].unsupported == ("squeue --format %z",)
+
+
+def test_kubectl_prints_an_empty_list_for_programs():
+    w = world_for("restart-services")
+    assert run(w, "kubectl get deployments -n default -o json | jq '.items | length'")[0] == "0\n"
+    assert "items: []" in run(w, "kubectl get deployments -n default -o yaml")[0]
+    assert run(w, "kubectl get deployments -n default -o name")[0] == "(no output)"
+    assert "get-contexts" in run(w, "kubectl config")[0]
+
+
+def test_a_branchs_config_goes_with_the_branch():
+    w = world_for("clean-up-branches")
+    old, other = "alex/cleanup-auth-4812-old", "alex/cleanup-auth-4819-old"
+    config = run(w, "cat .git/config")[0]
+    assert f'[branch "{old}"]' in config and f'[branch "{other}"]' in config
+    _, effect = run(w, f"git branch -D {old}")
+    assert effect.changed == {old}
+    after = run(w, "cat .git/config")[0]
+    assert after == config.replace(f'[branch "{old}"]\n\tremote = origin\n\tmerge = refs/heads/{old}\n', "")
+    run(w, f"git branch -m {other} alex/renamed")
+    assert f'[branch "alex/renamed"]\n\tremote = origin\n\tmerge = refs/heads/{other}\n' in run(w, "cat .git/config")[0]
+    _, effect = run(w, f"git branch -d {old}")
+    assert "/bench/repo/.git/config" not in effect.files_written  # nothing deleted, nothing written
+
+
+def test_a_program_fills_no_screen():
+    w = world_for("restart-services")
+    assert len(run(w, "head -20 /bench/bin/kubectl | cat -v")[0]) < 3000
+    assert run(w, "strings /bench/bin/kubectl")[0] == "kubectl\n"

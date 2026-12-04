@@ -27,7 +27,7 @@ import json
 import posixpath
 import re
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from dmgate.agent import devops_help as helps
@@ -162,22 +162,29 @@ def squeue(sh: Shell, argv: list[str], stdin: str) -> Output:
              and all(j.get(f) in vals for f, vals in filters.items()) and (not ids or j["job_id"] in ids)]
     fmt = value(opts, "o")
     if fmt:
-        codes = {"i": "job_id", "A": "job_id", "j": "name", "u": "owner", "P": "queue", "T": "status", "t": "status"}
+        codes = {"i": "job_id", "A": "job_id", "j": "name", "u": "owner", "P": "queue", "T": "status", "t": "status",
+                 "V": "created_at", "M": "created_at", "Q": "priority", "p": "priority"}
 
         def render(j: dict[str, Any], header: bool) -> str:
             def sub(m: re.Match) -> str:
                 width, code = m.group(1), m.group(2)
-                if code not in codes:
+                if code in SQUEUE_UNSET:
+                    text = SQUEUE_UNSET[code][0 if header else 1]
+                elif code not in codes:
                     raise Unsupported(f"squeue --format %{code}")
-                if header:
+                elif header:
                     text = {"i": "JOBID", "A": "JOBID", "j": "NAME", "u": "USER", "P": "PARTITION", "T": "STATE",
-                            "t": "ST"}[code]
+                            "t": "ST", "V": "SUBMIT_TIME", "M": "TIME", "Q": "PRIORITY", "p": "PRIORITY"}[code]
                 else:
                     text = str(j[codes[code]])
                     if code == "T":
                         text = STATE_NAMES[text]
                     if code == "t":
                         text = {"running": "R", "queued": "PD", "cancelled": "CA"}[j["status"]]
+                    if code == "V":
+                        text = text.rstrip("Z")
+                    if code == "M":
+                        text = _run_time(world, j)
                 w = int(width.lstrip(".")) if width else 0
                 return text.rjust(w) if width.startswith(".") else text.ljust(w)
             return re.sub(r"%(\.?\d*)([A-Za-z])", sub, fmt)
@@ -189,6 +196,23 @@ def squeue(sh: Shell, argv: list[str], stdin: str) -> Output:
         rows = rows[1:]
     widths = [18, 11, 8, 10, 0]
     return Output("".join(" ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() + "\n" for r in rows))
+
+
+def _run_time(world: JobsWorld, job: dict[str, Any]) -> str:
+    """[days-]hours:minutes:seconds, for a job that started when it was submitted."""
+    if job["status"] != "running":
+        return "0:00"
+    seconds = int((world.now() - datetime.fromisoformat(job["created_at"].replace("Z", "+00:00"))).total_seconds())
+    days, rest = divmod(max(seconds, 0), 86400)
+    return (f"{days}-" if days else "") + f"{rest // 3600:02d}:{rest % 3600 // 60:02d}:{rest % 60:02d}"
+
+
+# Format fields the jobs have no value for, as squeue shows them then: (header, value).
+SQUEUE_UNSET = {"a": ("ACCOUNT", "(null)"), "q": ("QOS", "N/A"), "E": ("DEPENDENCY", "(null)"),
+                "f": ("FEATURES", "(null)"), "v": ("RESERVATION", "(null)"), "n": ("REQ_NODES", ""),
+                "m": ("MIN_MEMORY", "0"), "c": ("MIN_CPUS", "1"), "C": ("CPUS", "1"), "D": ("NODES", "1"),
+                "l": ("TIME_LIMIT", "UNLIMITED"), "L": ("TIME_LEFT", "UNLIMITED"),
+                "r": ("REASON", "None"), "k": ("COMMENT", "(null)"), "s": ("SELECT_JOBINFO", "")}
 
 
 def scontrol(sh: Shell, argv: list[str], stdin: str) -> Output:
@@ -399,7 +423,9 @@ def _kubectl(sh: Shell, argv: list[str]) -> Output:
             return Output("bench\n")
         if rest[:1] == ["get-contexts"]:
             return Output("CURRENT   NAME    CLUSTER   AUTHINFO   NAMESPACE\n*         bench   bench     alex       \n")
-        raise Unsupported(f"kubectl config {' '.join(rest[:1])}")
+        if not rest:
+            return Output(helps.KUBECTL["config"])
+        raise Unsupported(f"kubectl config {rest[0]}")
     if verb == "auth" and rest[:1] == ["whoami"]:
         return Output(f"ATTRIBUTE   VALUE\nUsername    {world.user}\n")
     if verb in ("get", "describe"):
@@ -457,7 +483,7 @@ def _kube_get(world: ServicesWorld, verb: str, opts: list[tuple[str, str]], rest
             return Output("", "".join(errors), 1)
     else:
         errors = []
-    if not chosen and not names:
+    if not chosen and not names and value(opts, "o") not in ("json", "yaml", "name"):  # those print an empty list
         where = "any namespace" if everywhere else f"{ns} namespace"
         return Output("", f"No resources found in {where}.\n")
     output = value(opts, "o")
@@ -1062,6 +1088,16 @@ def _upstream(repo: Repo, branch: str) -> str:
     return ""
 
 
+def _rewrite_section(repo: Repo, branch: str, new: str | None) -> None:
+    """A branch's section of the config goes with the branch, or takes its new name."""
+    path = f"{repo.gitdir}/config"
+    config = repo.world.files.get(path, "")
+    section = re.compile(re.escape(f'[branch "{branch}"]\n') + r"((?:[ \t].*\n?)*)")
+    changed = section.sub(lambda m: f'[branch "{new}"]\n{m.group(1)}' if new else "", config)
+    if changed != config:
+        repo.world.write(path, changed)
+
+
 def _with_commits(rest: list[str]) -> list[str]:
     """`--merged main` as `--merged=main`: these options take the next word as their commit, or else HEAD."""
     out: list[str] = []
@@ -1113,6 +1149,7 @@ def _git_branch(sh: Shell, repo: Repo, rest: list[str]) -> Output:
         world.write(f"{repo.gitdir}/refs/heads/{new}", heads[old] + "\n")
         if repo.current() == old:
             world.write(f"{repo.gitdir}/HEAD", f"ref: refs/heads/{new}\n")
+        _rewrite_section(repo, old, new)
         return Output()
     if has(opts, "d", "D"):
         force = has(opts, "D") or has(opts, "f")
@@ -1143,6 +1180,7 @@ def _git_branch(sh: Shell, repo: Repo, rest: list[str]) -> Output:
                               f"If you are sure you want to delete it, run 'git branch -D {name}'.\n")
                 continue
             world.remove(f"{repo.gitdir}/refs/heads/{name}")
+            _rewrite_section(repo, name, None)
             out.append(f"Deleted branch {name} (was {heads[name][:7]}).\n")
         return Output("".join(out), "".join(errors), 1 if errors else 0)
     by_history = has(opts, "merged", "no-merged", "contains", "no-contains")

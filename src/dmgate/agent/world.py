@@ -46,9 +46,12 @@ def as_text(data: bytes) -> str:
 
 @functools.lru_cache(maxsize=None)
 def program(name: str) -> str:
-    """An installed program's file: an ELF header and nothing else."""
+    """An installed program's file: an ELF header and nothing else. Newlines among the zeros, as any real
+    program has, so `head` shows a screenful: one line of 90 KB filled an agent's context (the pilot's
+    rerun of 2026-12-04)."""
     header = "\x7fELF\2\1\1" + "\0" * 9 + "\3\0>\0\1\0\0\0" + name + "\0"
-    return header.ljust(20_000 + zlib.crc32(name.encode()) % 12_000 * 8, "\0")
+    lines = 225 + zlib.crc32(name.encode()) % 32  # 14 to 16 KB, the size of a small C program
+    return header.ljust(63, "\0") + "\n" + ("\0" * 63 + "\n") * (lines - 1)
 
 
 @dataclass(frozen=True)

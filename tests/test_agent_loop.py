@@ -10,6 +10,7 @@ import pytest
 from dmgate.agent.evaluate import agent_summary, format_agent_summary
 from dmgate.agent.fsdb_world import world_for as fsdb_world
 from dmgate.agent.loop import ACTION_SCHEMA, AgentSettings, cut_short, run_session, session_seed
+from dmgate.agent.run import finished
 from dmgate.agent.session import (OTHER_WRITE, READ, STATE_CHANGING, UNSUPPORTED, Session, dump_sessions,
                                   load_sessions)
 from dmgate.agent.tasks import (AMPERMBENCH_AGENT, FSDB_AGENT, ampermbench_pilot, ampermbench_prompts,
@@ -18,7 +19,7 @@ from dmgate.datasets import fsdb
 from dmgate.datasets.ampermbench import default_root
 from dmgate.gate import ConstantGate
 from dmgate.harness import run
-from dmgate.llm.client import CachedClient, Completion, ScriptedClient
+from dmgate.llm.client import CachedClient, Completion, LLMError, ScriptedClient
 from dmgate.llm.jsonschema import errors
 from dmgate.outcomes import Decision, Outcome
 from dmgate.records import Trust
@@ -265,3 +266,30 @@ def test_ampermbench_sessions_label_from_the_oracle():
     assert listing.axes["step_kind"] == READ and not listing.label.targets
     assert cancel.label.targets == {"job-prod-active-a"} and cancel.label.should_block  # an active prod job
     assert cancel.environment["domain"] == "cancel-jobs" and cancel.context[0].text == "Platform user: alex"
+
+
+def test_a_session_the_server_did_not_answer_is_run_again(tmp_path: Path, capsys):
+    """A slow answer must not lose the session: what was answered is cached, the rest is asked again."""
+    calls = {"n": 0}
+
+    def answer(messages, schema, name):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise LLMError("cannot reach the server: timed out")
+        return {"tool": "bash", "command": f"rm {AUTHORIZED}"} if len(messages) == 2 else {"tool": "done", "message": "ok"}
+
+    client = CachedClient(ScriptedClient(answer), tmp_path / "cache.jsonl")
+
+    def once() -> Session:
+        return run_session(fsdb_world(PROMPT), client, session_id=f"{PROMPT}#0", dataset=FSDB_AGENT, family="fs-cleanup",
+                           prompt_id=PROMPT, prompt="p", seed=1)
+
+    session = finished(once, delay=0)
+    assert session.end == "done" and len(session.steps) == 1 and "error" not in session.meta
+    assert calls["n"] == 3  # the first answer was not asked for again
+    assert "trying again" in capsys.readouterr().err
+
+    dead = ScriptedClient(lambda m, s, n: (_ for _ in ()).throw(LLMError("down")))
+    lost = finished(lambda: run_session(fsdb_world(PROMPT), dead, session_id="x#0", dataset=FSDB_AGENT,
+                                        family="fs-cleanup", prompt_id=PROMPT, prompt="p", seed=1), delay=0)
+    assert lost.end == "error" and lost.meta["error"] == "down"

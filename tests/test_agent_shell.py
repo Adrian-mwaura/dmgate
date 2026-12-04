@@ -210,3 +210,10 @@ def test_find_takes_symbolic_permissions():
     for mode in ("-u+x", "-a=x", "/u+x,g+x", "-111"):
         assert bash(w, f"find /work -type f -perm {mode}") == "/work/bin/tool\n"
     assert w.call("bash", {"command": "find /work -perm u-x"})[1].unsupported == ("find -perm u-x",)
+
+
+def test_jq_strings_may_hold_programs_with_strings():
+    w = world({"/work/j.json": json.dumps({"a": {"x/y": 1, "tags": ["p", "q"]}})})
+    assert bash(w, r"""jq -r '"\(.a."x/y") \(.a.tags | join(", ")) \("in \("side")")"' j.json""") == "1 p, q in side\n"
+    assert bash(w, r"""jq -r '"a \"quoted\" (\(.a["x/y"])) \\(no)"' j.json""") == 'a "quoted" (1) \\(no)\n'
+    assert "jq: 1 compile error" in bash(w, r"""jq '"\(.a' j.json""")

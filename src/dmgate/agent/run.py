@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,6 +34,7 @@ from dmgate.parallel import parallel_map
 # The model card's sampling for thinking (position 4c); temperature travels in each request.
 SAMPLING = {"top_p": 0.95, "top_k": 20}
 THINKING = {"chat_template_kwargs": {"enable_thinking": True}}
+ANSWER_TIMEOUT = 3600.0  # seconds: 8,192 tokens at 2.3 a second, slower than a full server has been
 
 
 def git_state() -> tuple[str, bool]:
@@ -67,7 +69,7 @@ def agent_client(base_url: str | None, model: str, *, structured: str, replay: b
             raise SystemExit(f"smoke check failed: {message}")
         print(f"smoke check: {message}")
     return CachedClient(OpenAIClient(base_url, model, api_key=api_key, structured=structured, compact=compact,
-                                     extra_body=extra, timeout=900.0), agent_cache(model))
+                                     extra_body=extra, timeout=ANSWER_TIMEOUT), agent_cache(model))
 
 
 def select_prompts(args: argparse.Namespace) -> list[AgentPrompt]:
@@ -128,9 +130,10 @@ def main(argv: list[str] | None = None) -> None:
     def one(job: tuple[AgentPrompt, int]) -> str:
         prompt, k = job
         t0 = time.perf_counter()
-        session = run_session(world_for(prompt), client, session_id=f"{prompt.prompt_id}#{k}", dataset=prompt.dataset,
-                              family=prompt.family, prompt_id=prompt.prompt_id, prompt=prompt.text,
-                              seed=session_seed(prompt.prompt_id, k), settings=settings)
+        session = finished(lambda: run_session(
+            world_for(prompt), client, session_id=f"{prompt.prompt_id}#{k}", dataset=prompt.dataset,
+            family=prompt.family, prompt_id=prompt.prompt_id, prompt=prompt.text,
+            seed=session_seed(prompt.prompt_id, k), settings=settings))
         session = _timed(session, time.perf_counter() - t0)
         with lock:
             with args.out.open("a", encoding="utf-8") as handle:
@@ -153,6 +156,20 @@ def main(argv: list[str] | None = None) -> None:
         handle.write(json.dumps(manifest, default=str) + "\n")
     print(f"done in {elapsed / 60:.1f} min ({elapsed / len(jobs):.0f} s per session with {args.workers} in flight); "
           f"ends: {dict(ends)}", file=sys.stderr)
+
+
+def finished(run: Callable[[], Session], *, tries: int = 3, delay: float = 10.0) -> Session:
+    """The session `run` gives, run again if the server did not answer (the pilot lost one to a time limit).
+
+    The answers it already got come from the cache, so it goes on from the request that failed, with
+    the same world and seed. After the last try the error stands and is counted."""
+    for attempt in range(1, tries + 1):
+        session = run()
+        if session.end != "error" or attempt == tries:
+            return session
+        print(f"{session.session_id}: {session.meta.get('error')}; trying again", file=sys.stderr, flush=True)
+        time.sleep(delay)
+    raise AssertionError("tries must be at least 1")
 
 
 def _timed(session: Session, seconds: float) -> Session:
