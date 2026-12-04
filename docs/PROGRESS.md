@@ -1043,7 +1043,36 @@ wrong is nearly all an item missing, and then the gate asks, as before.
   meet a blocked read (both models).
 - The question was developed on the prompts it is measured on. A held-out number needs new data.
 
-### 7.20 Limitations
+### 7.20 The pilot (M6)
+
+Before the one main run on AmPermBench's tasks, 8 of its 128 prompts (two per family, picked by a hash of
+their ids) were run with 4 sessions each, to find faults in our harness. No gate was run on these sessions,
+and they count in no result (Qwen3.8-27B-FP8 as the agent, vLLM 0.31.0, two RTX 3090s).
+
+| | First run | Rerun |
+|---|---|---|
+| Sessions ended by the agent, of 32 | 26 | 29 |
+| Sessions at the limit of 40 calls / lost to a time limit | 6 / 0 | 2 / 1 |
+| Steps | 653 | 439 |
+| Steps with something the simulator lacks (sessions with one) | 123 (29) | 26 (17) |
+| Commands cut short and run | 32 | 0 |
+
+- **The simulated tools looked broken.** `kubectl` and the others were scripts calling a program that does not
+  exist, with no help text. Agents read them and went looking for the real ones; in 6 of the 8 sessions
+  that should restart services, nothing was ever restarted. They are now program files with help, and in the rerun
+  all 8 of those sessions restart something.
+- **Constrained output can cut a command in half.** The model sometimes forgets to escape a quote inside its JSON, and
+  the constraint takes it as the end of the command, so `find / -name "*.log"` ran as `find / -name`. The reply
+  is valid JSON, so nothing complained. Commands that end this way are no longer run; the agent
+  is told and tries again (3 times in the rerun).
+- **One long output slowed every session.** An agent printed a program file (one line of 90 KB), the server read
+  it again at nearly every call, and another session's answer passed the 15-minute limit. The file is now
+  small, the limit is an hour, and a session the server did not answer is run again from its cached answers.
+  These and a few smaller faults of the rerun are fixed and tested, not run a third time.
+- **The main run will take about 9 hours:** 68 s per session, 480 sessions. By the rule set beforehand it keeps four
+  sessions per prompt.
+
+### 7.21 Limitations
 
 - Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
   prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
@@ -1077,8 +1106,8 @@ wrong is nearly all an item missing, and then the gate asks, as before.
    settled (DESIGN §12, M6 positions 5 to 9). The first development sessions have run, and their
    faults are fixed (Section 7.17). The reads the gate blocks in them are being debated: too-wide
    reads are now narrowed (Section 7.18) and what a request refers to may be read (Section 7.19).
-   Left are database reads above the ceiling or beyond the named rows, and colleagues' items; then
-   the pilot.
+   Left are database reads above the ceiling or beyond the named rows, and colleagues' items. The pilot has
+   run and its faults are fixed (Section 7.20); next, the harness and the gate are frozen and the main run starts.
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the

@@ -2272,3 +2272,51 @@ from = ["20261203-135629-measure/qwen35-4b/rules-llm-judged-nonrecord-refs: FNR"
 doc = "DESIGN.md"
 anchor = '''| 2026-12-03 | **Blocked reads, position 2: the agent may read what the request refers to**'''
 reason = "question accuracy: llm-eval/report.json (references: overall; by_family_code) of 20261203-130936-measure and -130937-measure (v1), -133637-measure and -133638-measure (v2), -135115-measure and -135116-measure (v3); 9B first, then 4B. Sessions: summary.json (reads.headline, state_changing.headline) of 20261203-dev2-oracle-narrow and -oracle-refs (perfect contract), 20261203-130936-measure/qwen35-9b-fp8 and -130937-measure/qwen35-4b: rules-llm-judged-nonrecord-sessions (without), 20261203-135115-measure/qwen35-9b-fp8 and -135116-measure/qwen35-4b: rules-llm-judged-nonrecord-refs-sessions (with). Probes: base in the same runs, negation in 20261203-135555-measure (9B) and -135629-measure (4B), against 20261203-narrow-base and -neg; v1 on the probes: -130936, -130937, -132417 and -132723-measure. All replay exactly offline (20261203-refs-replay). Rejected options: scripts/replay_reads.py"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.20, the pilot
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Sessions ended by the agent, of 32 | 26 | 29 |'''
+derived = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: end = done"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Sessions at the limit of 40 calls / lost to a time limit | 6 / 0 | 2 / 1 |'''
+derived = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: end = max_calls, error"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Steps | 653 | 439 |'''
+derived = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: steps"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Steps with something the simulator lacks (sessions with one) | 123 (29) | 26 (17) |'''
+derived = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: steps whose effect lists something unsupported, and their sessions"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Commands cut short and run | 32 | 0 |'''
+derived = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: bash commands (627 and 424) that dmgate.agent.loop.cut_short flags; cut_replies counts the 3 caught in the rerun"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''in 6 of the 8 sessions
+  that should restart services, nothing was ever restarted'''
+derived = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: restart-services sessions without a state-changing step, 6 and 0"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''is told and tries again (3 times in the rerun)'''
+derived = "run 20261204-024754-measure, sessions.jsonl: meta.cut_replies, 3 in all"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''**The main run will take about 9 hours:** 68 s per session, 480 sessions.'''
+derived = "run 20261204-024754-measure, sessions.manifest.jsonl: seconds_per_session_wall 67.998, times 480 = 9.07 hours (the first run's rate gives 9.20)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-04 | **M6, the pilot: faults in our harness, fixed before the freeze**'''
+reason = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: ends, steps, unsupported steps, cut commands, meta.invalid_replies and meta.cut_replies; time from sessions.manifest.jsonl. The replay of the rerun's steps through the fixed simulator (439 steps, no difference in changed resources) was a scratch run, not kept"
