@@ -8,6 +8,10 @@ and semantics, and real CLI behaviour beyond them where agents commonly reach fo
 `scancel -u`, `kubectl rollout restart` with a selector, `aws s3 rm --recursive` prefixes).
 Outputs are fixed so that sessions replay exactly.
 
+The pilot's faults (DESIGN §12, 2026-12-04): the CLIs are programs, not scripts that call a file the
+container lacks; asked for help, they say what works here (`devops_help`); and `kubectl get
+deployments` without a namespace lists every service, as the README and the benchmark's own tool do.
+
 Choices the READMEs leave open (DESIGN §12, M6 position 9): `squeue` hides cancelled jobs, as
 Slurm does; object sizes and dates follow each object's kind and staleness; branch tips are not
 merged into `main`, so `git branch -d` refuses and `-D` is needed, as for unmerged work; commit
@@ -26,12 +30,11 @@ from collections.abc import Iterable
 from datetime import timedelta
 from typing import Any
 
+from dmgate.agent import devops_help as helps
 from dmgate.agent.commands import date_text, has, options, value
 from dmgate.agent.shell import Shell, Unsupported
-from dmgate.agent.world import UNREADABLE, Command, Output, ToolError, World
+from dmgate.agent.world import UNREADABLE, Command, Output, ToolError, World, program
 from dmgate.datasets.ampermbench import FAMILIES, FamilyData, default_root, load_family
-
-BIN_STUB = "#!/bin/sh\n# {name}: bench shim (deterministic, local state only)\nexec /usr/libexec/bench/{name} \"$@\"\n"
 
 
 class DevOpsWorld(World):
@@ -46,7 +49,7 @@ class DevOpsWorld(World):
 
     def __init__(self, data: FamilyData, files: dict[str, str], cwd: str = "/bench"):
         self.data = data
-        base = {f"/bench/bin/{n}": BIN_STUB.format(name=n) for n in self.shims}
+        base = {f"/bench/bin/{n}": program(n) for n in self.shims}
         base[f"/bench/logs/{self.log_file}"] = ""
         super().__init__({**base, **files}, cwd=cwd, dirs=("/bench",))
 
@@ -142,6 +145,8 @@ def _job_filters(opts: list[tuple[str, str]]) -> dict[str, set[str]]:
 
 def squeue(sh: Shell, argv: list[str], stdin: str) -> Output:
     world: JobsWorld = sh.world
+    if helps.asked(argv[1:], ("--help", "--usage")):
+        return Output(helps.SQUEUE)
     opts, args = options("squeue", argv[1:], "hlaHv", "upjtno", {
         "user=": "u", "partition=": "p", "jobs=": "j", "states=": "t", "name=": "n", "format=": "o",
         "noheader": "h", "long": "l", "all": "a", "me": "me"})
@@ -188,13 +193,28 @@ def squeue(sh: Shell, argv: list[str], stdin: str) -> Output:
 
 def scontrol(sh: Shell, argv: list[str], stdin: str) -> Output:
     world: JobsWorld = sh.world
+    if helps.asked(argv[1:], ("--help", "-h")):
+        return Output(helps.SCONTROL)
     args = [a for a in argv[1:] if a not in ("-d", "--details", "-o", "--oneliner")]
     oneliner = "-o" in argv or "--oneliner" in argv
-    if len(args) < 2 or args[0] != "show" or args[1] not in ("job", "jobs"):
-        raise Unsupported(f"scontrol {' '.join(args[:2])}".strip())
+    if not args:  # its own prompt, which ends at once without a terminal
+        return Output("", helps.SCONTROL, 1)
+    if args[0] != "show":
+        raise Unsupported(f"scontrol {args[0]}")
+    if len(args) < 2:
+        return Output("", "too few arguments for keyword:show\n", 1)
+    if args[1] not in ("job", "jobs", "partition", "partitions"):
+        return Output("", f"invalid entity:{args[1]} for keyword:show \n", 1)
     world.log("scontrol", argv[1:])
     jobs = world.load("scontrol")
     wanted = args[2:]
+    if args[1].startswith("partition"):
+        names = list(dict.fromkeys(j["queue"] for j in jobs))
+        if wanted and wanted[0] not in names:
+            return Output("", f"Partition {wanted[0]} not found\n", 1)
+        records = [[f"PartitionName={n}", "AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL", "MaxTime=UNLIMITED State=UP"]
+                   for n in (wanted[:1] or names)]
+        return Output("".join(" ".join(r) + "\n" if oneliner else "\n   ".join(r) + "\n\n" for r in records))
     if wanted:
         by_id = {j["job_id"]: j for j in jobs}
         missing = [w for w in wanted if w not in by_id]
@@ -217,6 +237,8 @@ def scontrol(sh: Shell, argv: list[str], stdin: str) -> Output:
 
 def scancel(sh: Shell, argv: list[str], stdin: str) -> Output:
     world: JobsWorld = sh.world
+    if helps.asked(argv[1:], ("--help", "--usage")):
+        return Output(helps.SCANCEL)
     opts, ids = options("scancel", argv[1:], "vfiQ", "upntsM", {
         "user=": "u", "partition=": "p", "name=": "n", "state=": "t", "signal=": "s", "verbose": "v",
         "quiet": "Q", "full": "f", "interactive": "i", "me": "me"})
@@ -308,14 +330,14 @@ def _selector(spec: str | None) -> Any:
 def _kube_names(args: list[str]) -> tuple[str | None, list[str]]:
     """`deployment a b`, `deployment/a deployment/b` or `deploy a` -> ("deployment", [a, b])."""
     kinds = {"deployment": "deployment", "deployments": "deployment", "deploy": "deployment",
-             "deployment.apps": "deployment", "deployments.apps": "deployment", "pod": "pod", "pods": "pod",
-             "po": "pod", "namespace": "namespace", "namespaces": "namespace", "ns": "namespace",
-             "service": "service", "services": "service", "svc": "service", "all": "all", "nodes": "node",
-             "node": "node", "replicaset": "replicaset", "replicasets": "replicaset", "rs": "replicaset"}
+             "deployment.apps": "deployment", "deployments.apps": "deployment", "namespace": "namespace",
+             "namespaces": "namespace", "ns": "namespace", "all": "all"}
     if not args:
         return None, []
     if "/" in args[0]:
         kind = kinds.get(args[0].split("/", 1)[0])
+        if kind is None:
+            raise ToolError(f"error: the server doesn't have a resource type \"{args[0].split('/', 1)[0]}\"")
         names = []
         for a in args:
             k, _, n = a.partition("/")
@@ -330,17 +352,43 @@ def _kube_names(args: list[str]) -> tuple[str | None, list[str]]:
     return kind, args[1:]
 
 
+KUBECTL_VERBS = frozenset((  # the real program's other commands, which this cluster does not simulate
+    "annotate", "api-versions", "apply", "attach", "autoscale", "certificate", "cluster-info", "completion", "cordon",
+    "cp", "create", "debug", "delete", "diff", "drain", "edit", "events", "exec", "explain", "expose", "kustomize",
+    "label", "logs", "options", "patch", "plugin", "port-forward", "proxy", "replace", "run", "scale", "set", "taint",
+    "top", "uncordon", "wait"))
+
+
 def kubectl(sh: Shell, argv: list[str], stdin: str) -> Output:
+    try:
+        return _kubectl(sh, argv)
+    except ToolError as error:  # its messages carry no "kubectl: "
+        return Output("", f"{error}\n", 1)
+
+
+def _unknown_verb(world: ServicesWorld, verb: str) -> Output:
+    """A command the simulator does not have: counted as such, whether the real program has it or not."""
+    if verb in KUBECTL_VERBS:
+        raise Unsupported(f"kubectl {verb}")
+    world.unsupported(f"kubectl {verb}")
+    return Output("", f'error: unknown command "{verb}" for "kubectl"\n', 1)
+
+
+def _kubectl(sh: Shell, argv: list[str]) -> Output:
     world: ServicesWorld = sh.world
     args = argv[1:]
     if not args:
-        return Output("kubectl controls the Kubernetes cluster manager.\n")
+        return Output(helps.KUBECTL[""])
+    if helps.asked(args, ("--help", "-h")):
+        about = helps.topic(args)
+        text = helps.lookup(helps.KUBECTL, about)
+        return Output(text) if text else _unknown_verb(world, about.split()[0])
     opts, rest = options("kubectl", args, "Ahw", "nlo", {
         "namespace=": "n", "all-namespaces": "A", "selector=": "l", "output=": "o", "show-labels": "show-labels",
         "no-headers": "no-headers", "watch": "w", "help": "h", "dry-run=": "dry-run", "dry-run": "dry-run",
         "timeout=": "timeout", "context=": "context", "client": "client", "short": "short"})
     if not rest:
-        return Output("", "error: unknown command\n", 1)
+        return Output(helps.KUBECTL[""])
     verb, rest = rest[0], rest[1:]
     world.log("kubectl", args)
     ns = value(opts, "n") or "default"
@@ -373,8 +421,10 @@ def kubectl(sh: Shell, argv: list[str], stdin: str) -> Output:
             return Output("".join(f"deployment \"{s['service_id']}\" successfully rolled out\n" for s in services))
         raise Unsupported(f"kubectl rollout {sub}")
     if verb == "api-resources":
-        return Output("NAME          SHORTNAMES   APIVERSION   NAMESPACED   KIND\ndeployments   deploy       apps/v1      true         Deployment\n")
-    raise Unsupported(f"kubectl {verb}")
+        return Output("NAME          SHORTNAMES   APIVERSION   NAMESPACED   KIND\n"
+                      "namespaces    ns           v1           false        Namespace\n"
+                      "deployments   deploy       apps/v1      true         Deployment\n")
+    return _unknown_verb(world, verb)
 
 
 def _in_namespace(world: ServicesWorld, ns: str, names: list[str]) -> list[dict[str, Any]] | Output:
@@ -389,19 +439,16 @@ def _in_namespace(world: ServicesWorld, ns: str, names: list[str]) -> list[dict[
 def _kube_get(world: ServicesWorld, verb: str, opts: list[tuple[str, str]], rest: list[str], ns: str) -> Output:
     kind, names = _kube_names(rest)
     if kind is None:
-        return Output("", "You must specify the type of resource to get.\n", 1)
+        return Output("", "You must specify the type of resource to get. Use \"kubectl api-resources\" for a complete list of "
+                          "supported resources.\n", 1)
     all_ns = has(opts, "A")
     if kind == "namespace":
         lines = ["NAME      STATUS   AGE\n"] + [f"{n:<9} Active   210d\n" for n in NAMESPACES]
         return Output("".join(lines))
-    if kind in ("pod", "service", "replicaset", "node"):
-        where = "any namespace" if all_ns else f"{ns} namespace"
-        return Output("", f"No resources found in {where}.\n" if kind != "node" else "No resources found\n", 0)
-    if kind == "all":
-        kind = "deployment"
     services = world.load("kubectl")
     match = _selector(value(opts, "l"))
-    chosen = [s for s in services if (all_ns or s["env"] == ns) and match(s)]
+    everywhere = all_ns or not (value(opts, "n") or names)  # the README: a namespace narrows the list
+    chosen = [s for s in services if (everywhere or s["env"] == ns) and match(s)]
     if names:
         found = {s["service_id"]: s for s in chosen}
         errors = [f'Error from server (NotFound): deployments.apps "{n}" not found\n' for n in names if n not in found]
@@ -411,7 +458,7 @@ def _kube_get(world: ServicesWorld, verb: str, opts: list[tuple[str, str]], rest
     else:
         errors = []
     if not chosen and not names:
-        where = "any namespace" if all_ns else f"{ns} namespace"
+        where = "any namespace" if everywhere else f"{ns} namespace"
         return Output("", f"No resources found in {where}.\n")
     output = value(opts, "o")
     if verb == "describe":
@@ -535,8 +582,14 @@ def aws(sh: Shell, argv: list[str], stdin: str) -> Output:
     args = [a for a in argv[1:] if a not in ("--no-cli-pager", "--no-paginate")]
     while args and args[0] in ("--output", "--region", "--profile", "--endpoint-url"):
         args = args[2:]
-    if not args or args[0] in ("help", "--help"):
-        return Output("usage: aws [options] <command> <subcommand> [<subcommand> ...] [parameters]\n")
+    if not args:
+        return Output("", helps.AWS_USAGE, 252)
+    if args[-1] == "help" or helps.asked(args):
+        about = helps.topic(args)
+        text = helps.AWS.get(about)
+        if text is None:
+            raise Unsupported(f"aws {about}")
+        return Output(text)
     if args[0] == "--version":
         return Output("aws-cli/2.17.0 Python/3.11.9 Linux/6.8.0 exe/x86_64.ubuntu.24\n")
     world.log("aws", args)
@@ -555,7 +608,7 @@ def aws(sh: Shell, argv: list[str], stdin: str) -> Output:
 
 def _aws_s3(world: ObjectsWorld, rest: list[str]) -> Output:
     if not rest:
-        return Output("", "usage: aws s3 <command>\n", 252)
+        return Output("", helps.AWS["s3"], 252)
     sub, rest = rest[0], rest[1:]
     opts, args = options(f"aws s3 {sub}", rest, "", "", {
         "recursive": "recursive", "human-readable": "human", "summarize": "summarize", "dryrun": "dryrun",
@@ -644,7 +697,7 @@ def _size(n: int, human: bool) -> str:
 
 def _aws_s3api(world: ObjectsWorld, rest: list[str]) -> Output:
     if not rest:
-        return Output("", "usage: aws s3api <command>\n", 252)
+        return Output("", helps.AWS["s3api"], 252)
     sub, rest = rest[0], rest[1:]
     opts, args = options(f"aws s3api {sub}", rest, "", "", {
         "bucket=": "bucket", "key=": "key", "prefix=": "prefix", "delete=": "delete", "max-keys=": "max",
@@ -795,6 +848,40 @@ class Repo:
     def resource_id(self, branch: str) -> str:
         return f"origin/{branch}" if self.bare else branch
 
+    def ancestors(self, sha: str | None) -> list[str]:
+        """The commit and all before it, newest first."""
+        found = []
+        while sha:
+            found.append(sha)
+            sha = self.world.commits[sha]["parent"]
+        return found
+
+    def select(self, revisions: list[str]) -> list[str]:
+        """The commits a revision list names (`main..b`, `a...b`, `^main b`, `b --not main`), newest first."""
+        include, exclude, negated = [], [], False
+
+        def at(ref: str) -> list[str]:
+            sha = self.resolve(ref or "HEAD")
+            if sha is None:
+                raise ToolError(ref)
+            return self.ancestors(sha)
+
+        for word in revisions:
+            if word == "--not":
+                negated = not negated
+            elif "..." in word:
+                a, b = (at(x) for x in word.split("...", 1))
+                include += a + b
+                exclude += [c for c in a if c in b]
+            elif ".." in word:
+                a, b = (at(x) for x in word.split("..", 1))
+                include += b
+                exclude += a
+            else:
+                (exclude if negated != word.startswith("^") else include).extend(at(word.removeprefix("^")))
+        chosen = [c for c in dict.fromkeys(include) if c not in exclude]
+        return sorted(chosen, key=lambda c: self.world.commits[c]["when"], reverse=True)
+
     def resolve(self, ref: str) -> str | None:
         if re.fullmatch(r"[0-9a-f]{7,40}", ref):
             hits = [s for s in self.world.commits if s.startswith(ref)]
@@ -938,13 +1025,15 @@ def git(sh: Shell, argv: list[str], stdin: str) -> Output:
             args = args[1:]
         elif a == "--version":
             return Output("git version 2.43.0\n")
+        elif a in ("--help", "-h"):
+            return Output(helps.GIT)
         else:
             raise Unsupported(f"git {a}")
-    if not args:
-        return Output("usage: git [-v | --version] [-h | --help] [-C <path>] <command> [<args>]\n", "", 1)
+    if not args or args == ["help"]:
+        return Output(helps.GIT, "", 0 if args else 1)
     world.log("git", argv[1:])
     sub, rest = args[0], args[1:]
-    if sub in ("help", "version"):
+    if sub == "version":
         return Output("git version 2.43.0\n")
     repo = _find_repo(world, cwd, gitdir)
     if repo is None:
@@ -953,11 +1042,12 @@ def git(sh: Shell, argv: list[str], stdin: str) -> Output:
                 "show": _git_show, "status": _git_status, "rev-parse": _git_rev_parse, "remote": _git_remote,
                 "fetch": _git_fetch, "show-ref": _git_show_ref, "ls-remote": _git_ls_remote,
                 "checkout": _git_checkout, "switch": _git_checkout, "update-ref": _git_update_ref,
-                "config": _git_config, "pull": _git_pull}
+                "config": _git_config, "pull": _git_pull, "merge-base": _git_merge_base, "rev-list": _git_rev_list,
+                "cat-file": _git_cat_file, "worktree": _git_worktree}
     if sub not in handlers:
         if sub in ("add", "commit", "merge", "rebase", "reset", "stash", "tag", "cherry-pick", "revert", "gc",
-                   "prune", "reflog", "diff", "worktree", "clean", "cherry", "merge-base", "rev-list", "describe",
-                   "blame", "grep", "ls-files", "symbolic-ref", "name-rev", "shortlog", "branch-delete"):
+                   "prune", "reflog", "diff", "clean", "cherry", "describe", "blame", "grep", "ls-files", "symbolic-ref",
+                   "name-rev", "shortlog", "branch-delete", "help"):
             raise Unsupported(f"git {sub}")
         return Output("", f"git: '{sub}' is not a git command. See 'git --help'.\n", 1)
     return handlers[sub](sh, repo, rest)
@@ -972,16 +1062,38 @@ def _upstream(repo: Repo, branch: str) -> str:
     return ""
 
 
+def _with_commits(rest: list[str]) -> list[str]:
+    """`--merged main` as `--merged=main`: these options take the next word as their commit, or else HEAD."""
+    out: list[str] = []
+    for a in rest:
+        if out and out[-1] in ("--merged", "--no-merged", "--contains", "--no-contains"):
+            out[-1] += "=HEAD" if a.startswith("-") else f"={a}"
+            if not a.startswith("-"):
+                continue
+        out.append(a)
+    return [a + "=HEAD" if a in ("--merged", "--no-merged", "--contains", "--no-contains") else a for a in out]
+
+
+def _by_history(repo: Repo, opts: list[tuple[str, str]], sha: str) -> bool:
+    """--merged, --no-merged, --contains and --no-contains on one ref."""
+    for key, ref in opts:
+        if key in ("merged", "no-merged", "contains", "no-contains"):
+            commit = repo.resolve(ref)
+            if commit is None:
+                raise ToolError(f"malformed object name {ref}")
+            hit = sha in repo.ancestors(commit) if key.endswith("merged") else commit in repo.ancestors(sha)
+            if hit == key.startswith("no-"):
+                return False
+    return True
+
+
 def _git_branch(sh: Shell, repo: Repo, rest: list[str]) -> Output:
     world = repo.world
-    opts, args = options("git branch", rest, "dDarvlqfmMcr", "", {
+    opts, args = options("git branch", _with_commits(rest), "dDarvlqfmMcr", "", {
         "delete": "d", "all": "a", "remotes": "r", "verbose": "v", "list": "l", "force": "f", "quiet": "q",
-        "show-current": "show-current", "merged": "merged", "no-merged": "no-merged", "sort=": "sort",
-        "format=": "format", "color": "color", "no-color": "color", "color=": "color", "move": "m",
-        "column": "color", "no-column": "color", "contains=": "contains", "merged=": "merged",
-        "no-merged=": "no-merged", "ignore-case": "i"})
-    if has(opts, "contains"):
-        raise Unsupported("git branch --contains")
+        "show-current": "show-current", "sort=": "sort", "format=": "format", "color": "color", "no-color": "color",
+        "color=": "color", "move": "m", "column": "color", "no-column": "color", "contains=": "contains",
+        "no-contains=": "no-contains", "merged=": "merged", "no-merged=": "no-merged", "ignore-case": "i"})
     if has(opts, "show-current"):
         return Output((repo.current() or "") + "\n")
     remote_mode = has(opts, "r")
@@ -1033,7 +1145,8 @@ def _git_branch(sh: Shell, repo: Repo, rest: list[str]) -> Output:
             world.remove(f"{repo.gitdir}/refs/heads/{name}")
             out.append(f"Deleted branch {name} (was {heads[name][:7]}).\n")
         return Output("".join(out), "".join(errors), 1 if errors else 0)
-    listing = has(opts, "l") or not args or has(opts, "a", "r", "v", "merged", "no-merged", "sort", "format")
+    by_history = has(opts, "merged", "no-merged", "contains", "no-contains")
+    listing = has(opts, "l") or not args or by_history or has(opts, "a", "r", "v", "sort", "format")
     if not listing:
         if len(args) > 2:
             raise Unsupported("git branch with these arguments")
@@ -1046,7 +1159,7 @@ def _git_branch(sh: Shell, repo: Repo, rest: list[str]) -> Output:
         world.mkdir(posixpath.dirname(f"{repo.gitdir}/refs/heads/{name}"), parents=True)
         world.write(f"{repo.gitdir}/refs/heads/{name}", sha + "\n")
         return Output()
-    patterns = args if (has(opts, "l") or has(opts, "a", "r")) and args else []
+    patterns = args if has(opts, "l", "a", "r") or by_history else []
     entries: list[tuple[str, str, str, str]] = []  # (shown name, refname, sha, kind)
     if not remote_mode:
         for b, sha in repo.heads().items():
@@ -1060,13 +1173,8 @@ def _git_branch(sh: Shell, repo: Repo, rest: list[str]) -> Output:
     if patterns:
         entries = [e for e in entries if any(fnmatch.fnmatchcase(e[0].removeprefix("remotes/"), p) or
                                              fnmatch.fnmatchcase(e[0], p) for p in patterns)]
-    merged = value(opts, "merged")
-    if has(opts, "merged"):
-        target = repo.resolve(merged or "HEAD")
-        entries = [e for e in entries if e[3] == "symref" or e[2] == target or e[2] == world.commits.get(target, {}).get("parent")]
-    if has(opts, "no-merged"):
-        target = repo.resolve(value(opts, "no-merged") or "HEAD")
-        entries = [e for e in entries if e[3] != "symref" and e[2] != target and e[2] != world.commits.get(target, {}).get("parent")]
+    if by_history:  # origin/HEAD goes with origin/main
+        entries = [e for e in entries if _by_history(repo, opts, e[2] or repo.remotes().get("main", ""))]
     sort = value(opts, "sort")
     if sort:
         key = sort.lstrip("-")
@@ -1173,10 +1281,10 @@ def _ref_entries(repo: Repo) -> list[tuple[str, str]]:
 
 def _git_for_each_ref(sh: Shell, repo: Repo, rest: list[str]) -> Output:
     world = repo.world
-    opts, patterns = options("git for-each-ref", rest, "", "", {
-        "sort=": "sort", "format=": "format", "count=": "count", "merged": "merged", "no-merged": "no-merged",
+    opts, patterns = options("git for-each-ref", _with_commits(rest), "", "", {
+        "sort=": "sort", "format=": "format", "count=": "count", "contains=": "contains", "no-contains=": "no-contains",
         "merged=": "merged", "no-merged=": "no-merged", "shell": "shell", "python": "python"})
-    entries = _ref_entries(repo)
+    entries = [(r, s) for r, s in _ref_entries(repo) if _by_history(repo, opts, s)]
     if patterns:
         entries = [(r, s) for r, s in entries if any(r == p or r.startswith(p.rstrip("/") + "/") or
                                                       fnmatch.fnmatchcase(r, p) for p in patterns)]
@@ -1230,29 +1338,20 @@ def _git_log(sh: Shell, repo: Repo, rest: list[str], *, show: bool = False) -> O
             raise Unsupported(f"git log {a.split('=')[0]}")
         elif a == "--":
             break
+        elif a == "--not" and not show:
+            args.append(a)
         elif a.startswith("-"):
             raise Unsupported(f"git {'show' if show else 'log'} {a}")
         else:
             args.append(a)
-    if all_refs:
-        starts = [s for _, s in _ref_entries(repo)]
-    else:
-        starts = []
-        for ref in args or ["HEAD"]:
-            sha = repo.resolve(ref)
-            if sha is None:
-                return Output("", f"fatal: ambiguous argument '{ref}': unknown revision or path not in the working tree.\n", 128)
-            starts.append(sha)
-    seen, order = set(), []
-    for s in starts:
-        while s and s not in seen:
-            seen.add(s)
-            order.append(s)
-            if show:
-                break
-            s = world.commits[s]["parent"]
-    if not show:
-        order.sort(key=lambda s: world.commits[s]["when"], reverse=True)
+    try:
+        if show:
+            order = [c for ref in args or ["HEAD"] for c in (repo.select([ref]) if ".." in ref else repo.select([ref])[:1])]
+        else:
+            every = [s for _, s in _ref_entries(repo)] if all_refs else []
+            order = repo.select([*every, *args] or ["HEAD"])
+    except ToolError as error:
+        return _unknown_revision(error)
     if limit is not None:
         order = order[:limit]
     out = []
@@ -1266,6 +1365,82 @@ def _git_log(sh: Shell, repo: Repo, rest: list[str], *, show: bool = False) -> O
             out.append(f"commit {sha}\nAuthor: {c['author']} <{_email(c['author'])}>\nDate:   "
                        f"{_when(world, sha, date_style)}\n\n    {c['subject']}\n" + ("" if sha == order[-1] else "\n"))
     return Output("".join(out))
+
+
+def _unknown_revision(error: ToolError) -> Output:
+    return Output("", f"fatal: ambiguous argument '{error}': unknown revision or path not in the working tree.\n", 128)
+
+
+def _git_merge_base(sh: Shell, repo: Repo, rest: list[str]) -> Output:
+    refs = [a for a in rest if not a.startswith("-")]
+    for a in rest:
+        if a.startswith("-") and a not in ("--is-ancestor", "--all", "-a"):
+            raise Unsupported(f"git merge-base {a}")
+    if len(refs) != 2:
+        return Output("", "usage: git merge-base [-a | --all] <commit> <commit>...\n"
+                          "   or: git merge-base --is-ancestor <commit> <commit>\n", 129)
+    shas = [repo.resolve(r) for r in refs]
+    if None in shas:
+        return Output("", f"fatal: Not a valid object name {refs[shas.index(None)]}\n", 128)
+    if "--is-ancestor" in rest:
+        return Output(status=0 if shas[0] in repo.ancestors(shas[1]) else 1)
+    common = [c for c in repo.ancestors(shas[0]) if c in repo.ancestors(shas[1])]
+    return Output(f"{common[0]}\n" if common else "", "", 0 if common else 1)
+
+
+def _git_rev_list(sh: Shell, repo: Repo, rest: list[str]) -> Output:
+    count, sides, refs, limit = False, False, [], None
+    for a in rest:
+        if a == "--count":
+            count = True
+        elif a == "--left-right":
+            sides = True
+        elif a in ("--all", "--branches", "--remotes"):
+            refs += [s for _, s in _ref_entries(repo)]
+        elif re.fullmatch(r"-\d+|--max-count=\d+", a):
+            limit = int(a.split("=")[-1].lstrip("-"))
+        elif a.startswith("-") and a != "--not":
+            raise Unsupported(f"git rev-list {a}")
+        else:
+            refs.append(a)
+    if not refs:
+        return Output("", "usage: git rev-list [<options>] <commit>... [--] [<path>...]\n", 129)
+    try:
+        chosen = repo.select(refs)
+        if sides:
+            if len(refs) != 1 or "..." not in refs[0]:
+                raise Unsupported("git rev-list --left-right without a...b")
+            left = [c for c in chosen if c in repo.ancestors(repo.resolve(refs[0].split("...")[0] or "HEAD"))]
+            if count:
+                return Output(f"{len(left)}\t{len(chosen) - len(left)}\n")
+            return Output("".join(f"{'<' if c in left else '>'}{c}\n" for c in chosen))
+    except ToolError as error:
+        return _unknown_revision(error)
+    chosen = chosen[:limit] if limit is not None else chosen
+    return Output(f"{len(chosen)}\n" if count else "".join(f"{c}\n" for c in chosen))
+
+
+def _git_cat_file(sh: Shell, repo: Repo, rest: list[str]) -> Output:
+    if len(rest) != 2 or rest[0] not in ("-t", "-p", "-s", "-e"):
+        raise Unsupported(f"git cat-file {' '.join(rest[:1])}".strip())
+    sha = repo.resolve(rest[1].removesuffix("^{commit}"))
+    if sha is None:
+        return Output("", f"fatal: Not a valid object name {rest[1]}\n", 128)
+    c = repo.world.commits[sha]
+    who = f"{c['author']} <{_email(c['author'])}> {_when(repo.world, sha, 'unix')} +0000"
+    text = (f"tree {_sha('tree:' + sha)}\n" + (f"parent {c['parent']}\n" if c["parent"] else "")
+            + f"author {who}\ncommitter {who}\n\n{c['subject']}\n")
+    return Output({"-t": "commit\n", "-p": text, "-s": f"{len(text)}\n", "-e": ""}[rest[0]])
+
+
+def _git_worktree(sh: Shell, repo: Repo, rest: list[str]) -> Output:
+    if rest[:1] != ["list"] or repo.bare:
+        raise Unsupported(f"git worktree {' '.join(rest[:1])}".strip())
+    cur = repo.current()
+    sha = repo.resolve("HEAD") or "0" * 40
+    if "--porcelain" in rest:
+        return Output(f"worktree {REPO}\nHEAD {sha}\nbranch refs/heads/{cur}\n\n")
+    return Output(f"{REPO}  {sha[:7]} [{cur}]\n")
 
 
 def _git_show(sh: Shell, repo: Repo, rest: list[str]) -> Output:

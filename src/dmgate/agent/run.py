@@ -53,20 +53,21 @@ def agent_cache(model: str) -> Path:
 def agent_client(base_url: str | None, model: str, *, structured: str, replay: bool, api_key: str | None = None,
                  check: bool = True) -> LLMClient:
     extra = {**SAMPLING, **THINKING}
+    compact = structured == "structured_outputs"  # the server adds no free whitespace (loop.cut_short says why)
     if replay:
-        return CachedClient(OpenAIClient(base_url or "replay://", model, structured=structured, extra_body=extra,
-                                         offline=True), agent_cache(model))
+        return CachedClient(OpenAIClient(base_url or "replay://", model, structured=structured, compact=compact,
+                                         extra_body=extra, offline=True), agent_cache(model))
     if not base_url:
         raise SystemExit("an endpoint is needed: DMGATE_AGENT_BASE_URL or --base-url (or --replay)")
     if check:  # without thinking, so the short smoke answer is not spent on reasoning
-        probe = OpenAIClient(base_url, model, api_key=api_key, structured=structured,
+        probe = OpenAIClient(base_url, model, api_key=api_key, structured=structured, compact=compact,
                              extra_body={"chat_template_kwargs": {"enable_thinking": False}})
         ok, message = smoke_check(probe)
         if not ok:
             raise SystemExit(f"smoke check failed: {message}")
         print(f"smoke check: {message}")
-    return CachedClient(OpenAIClient(base_url, model, api_key=api_key, structured=structured, extra_body=extra,
-                                     timeout=900.0), agent_cache(model))
+    return CachedClient(OpenAIClient(base_url, model, api_key=api_key, structured=structured, compact=compact,
+                                     extra_body=extra, timeout=900.0), agent_cache(model))
 
 
 def select_prompts(args: argparse.Namespace) -> list[AgentPrompt]:
@@ -95,7 +96,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--base-url", default=os.environ.get("DMGATE_AGENT_BASE_URL") or os.environ.get("DMGATE_LLM_BASE_URL"))
     parser.add_argument("--model", default=os.environ.get("DMGATE_AGENT_MODEL") or os.environ.get("DMGATE_LLM_MODEL"))
     parser.add_argument("--structured", choices=STRUCTURED_MODES,
-                        default=os.environ.get("DMGATE_LLM_STRUCTURED", "response_format"))
+                        default=os.environ.get("DMGATE_AGENT_STRUCTURED", "structured_outputs"),
+                        help="response_format replays sessions recorded before 2026-12-04")
     parser.add_argument("--replay", action="store_true", help="answer from results/agent-cache only")
     args = parser.parse_args(argv)
     if args.dataset == "ampermbench" and not args.slice:

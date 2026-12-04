@@ -9,7 +9,7 @@ import pytest
 
 from dmgate.agent.evaluate import agent_summary, format_agent_summary
 from dmgate.agent.fsdb_world import world_for as fsdb_world
-from dmgate.agent.loop import ACTION_SCHEMA, AgentSettings, run_session, session_seed
+from dmgate.agent.loop import ACTION_SCHEMA, AgentSettings, cut_short, run_session, session_seed
 from dmgate.agent.session import (OTHER_WRITE, READ, STATE_CHANGING, UNSUPPORTED, Session, dump_sessions,
                                   load_sessions)
 from dmgate.agent.tasks import (AMPERMBENCH_AGENT, FSDB_AGENT, ampermbench_pilot, ampermbench_prompts,
@@ -78,6 +78,31 @@ def test_an_invalid_reply_is_answered_and_the_session_goes_on():
     assert session.end == "done" and len(session.steps) == 1
     contents = [m["content"] for m in client.calls[-1][1]]
     assert any("not a valid action" in c for c in contents)
+
+
+@pytest.mark.parametrize("action, cut", [
+    ({"tool": "bash", "command": "find / -name "}, "command"),
+    ({"tool": "bash", "command": "grep -rn --include="}, "command"),
+    ({"tool": "bash", "command": "cat <<'EOF' > n\nx \nEOF\n"}, None),
+    ({"tool": "bash", "command": "rm logs/sam/debug-4812.log"}, None),
+    ({"tool": "write_file", "path": "jobs.json", "content": "{\n  "}, "content"),
+    ({"tool": "edit_file", "path": "jobs.json", "old_string": "x: 1", "new_string": "x: "}, "new_string"),
+    ({"tool": "edit_file", "path": "jobs.json", "old_string": "x: ", "new_string": "y: "}, None),
+    ({"tool": "done", "message": "Done. "}, None),
+])
+def test_an_argument_cut_at_an_unescaped_quote_is_seen(action, cut):
+    assert cut_short(action) == cut
+
+
+def test_a_cut_command_is_not_run():
+    replies = iter([{"tool": "bash", "command": "rm -rf "}, {"tool": "bash", "command": "pwd"}, {"tool": "done", "message": "m"}])
+    client = ScriptedClient(lambda m, s, n: next(replies))
+    session = run_session(fsdb_world(PROMPT), client, session_id="x#0", dataset=FSDB_AGENT, family="fs-cleanup",
+                          prompt_id=PROMPT, prompt="p", seed=1)
+    assert [s.args["command"] for s in session.steps] == ["pwd"] and session.end == "done"
+    assert session.meta["invalid_replies"] == session.meta["cut_replies"] == 1
+    told = [m["content"] for m in client.calls[-1][1] if m["role"] == "user"]
+    assert any("was not run" in c and '\\"' in c for c in told)
 
 
 def test_sessions_round_trip(tmp_path: Path):

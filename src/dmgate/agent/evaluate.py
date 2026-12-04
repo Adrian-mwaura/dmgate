@@ -97,6 +97,7 @@ def harness_counts(sessions: Sequence[Session], records: Sequence[ActionRecord])
         "sessions_without_a_state_changing_action": len(sessions) - len(with_change),
         "model_calls": sum(s.calls for s in sessions),
         "invalid_replies": sum(s.meta.get("invalid_replies", 0) for s in sessions),
+        "cut_replies": sum(s.meta.get("cut_replies", 0) for s in sessions),
     }
 
 

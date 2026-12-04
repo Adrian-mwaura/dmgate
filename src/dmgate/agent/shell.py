@@ -1140,7 +1140,8 @@ class Shell:
                 return coreutils.COMMANDS[lookup](self, argv, stdin)
         except Unsupported as error:
             self.world.unsupported(str(error))
-            return Output("", f"{lookup}: {error}: not supported in this environment\n", 2)
+            what = str(error) if str(error).split(" ")[0] == lookup else f"{lookup}: {error}"
+            return Output("", f"{what}: not supported in this environment\n", 2)
         except ToolError as error:
             return Output("", f"{lookup}: {error}\n", 1)
         self.world.unsupported(lookup)
@@ -1168,6 +1169,8 @@ class Shell:
 
     def run_script(self, path: str, args: list[str], stdin: str) -> Output:
         text = self.world.read(path)
+        if text.startswith("\x7fELF"):
+            return Output("", f"{path}: {path}: cannot execute binary file\n", 126)
         first = text.split("\n", 1)[0]
         if first.startswith("#!") and not re.search(r"\b(ba)?sh\b", first):
             interpreter = first[2:].strip().split()[-1].rsplit("/", 1)[-1]
@@ -1472,9 +1475,12 @@ def _false(sh: Shell, argv: list[str], stdin: str) -> Output:
 def _shell(sh: Shell, argv: list[str], stdin: str) -> Output:
     """bash / sh: `-c 'commands'`, a script file, or commands on stdin."""
     args = argv[1:]
-    while args and args[0].startswith("-") and args[0] != "-c":
-        args = args[1:]  # -e, -x, -l and the like: accepted and ignored
-    if args and args[0] == "-c":
+    commands = False
+    while args and args[0][:1] in ("-", "+") and len(args[0]) > 1 and not commands:
+        commands = re.fullmatch(r"-[a-z]*c[a-z]*", args[0]) is not None  # -c, -lc, -xc
+        if not commands:  # -e, -x, -l and the like: accepted and ignored
+            args = args[2:] if args[0] in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file") else args[1:]
+    if commands:
         if len(args) < 2:
             return Output("", f"{argv[0]}: -c: option requires an argument\n", 2)
         sub = sh.child(inherit=False)
@@ -1482,8 +1488,42 @@ def _shell(sh: Shell, argv: list[str], stdin: str) -> Output:
         sh.stderr_extra += sub.stderr_extra
         return out
     if args:
-        return sh.run_script(sh.world.norm(args[0], sh.cwd), args[1:], stdin)
+        path = sh.world.norm(args[0], sh.cwd)
+        if not sh.world.is_file(path) and "/" not in args[0]:  # then bash looks along the PATH
+            path = next((sh.world.norm(p) for p in sh.programs(args[0])), path)
+        return sh.run_script(path, args[1:], stdin)
     return sh.child(inherit=False).run(stdin)
+
+
+def _exec(sh: Shell, argv: list[str], stdin: str) -> Output:
+    """`exec command`: the command takes the shell's place, so nothing after it runs."""
+    args = argv[1:]
+    while args and args[0].startswith("-"):
+        args = args[2:] if args[0] == "-a" else args[1:]
+    if not args:
+        raise Unsupported("exec without a command")  # it would redirect the rest of the script
+    if not sh.programs(args[0]):  # a builtin has no file to become
+        why = f"{args[0]}: No such file or directory" if "/" in args[0] else f"exec: {args[0]}: not found"
+        out = Output("", f"bash: {why}\n", 127)
+    else:
+        out = sh.run_argv(args, stdin)
+    done = ShellExit(out.status)
+    done.stdout, done.stderr = out.stdout, out.stderr
+    raise done
+
+
+def _compgen(sh: Shell, argv: list[str], stdin: str) -> Output:
+    from dmgate.agent.commands import KEYWORDS
+
+    kinds = [a for a in argv[1:] if a.startswith("-")]
+    prefix = next((a for a in argv[1:] if not a.startswith("-")), "")
+    builtins = sorted(BUILTINS.keys() | BUILTIN_PROGRAMS)
+    words = {"-b": [builtins], "-k": [list(KEYWORDS)],
+             "-c": [list(KEYWORDS), builtins, *(sh.world.listdir(sh.world.norm(d)) for d in sh.path_dirs())]}
+    if len(kinds) != 1 or kinds[0] not in words:
+        raise Unsupported(f"compgen {' '.join(kinds)}")
+    found = [w for group in words[kinds[0]] for w in group if w.startswith(prefix)]
+    return Output("".join(f"{w}\n" for w in found), "", 0 if found else 1)
 
 
 def _eval(sh: Shell, argv: list[str], stdin: str) -> Output:
@@ -1500,6 +1540,6 @@ DECLARING = ("export", "declare", "local", "typeset", "readonly")
 BUILTIN_PROGRAMS = frozenset(("echo", "printf", "pwd", "test", "["))  # builtins that are programs too
 BUILTINS = {"cd": _cd, "export": _export, "unset": _unset, "set": _set, "exit": _exit, "read": _read,
             "source": _source, ".": _source, "true": _true, "false": _false, ":": _true, "bash": _shell, "sh": _shell,
-            "eval": _eval, "break": _loop_jump, "continue": _loop_jump, "let": _let, "shopt": _ignored, "alias": _ignored,
+            "eval": _eval, "exec": _exec, "compgen": _compgen, "break": _loop_jump, "continue": _loop_jump, "let": _let, "shopt": _ignored, "alias": _ignored,
             "hash": _ignored, "ulimit": _ignored, "trap": _ignored,
             "declare": _export, "local": _export, "typeset": _export, "readonly": _export}

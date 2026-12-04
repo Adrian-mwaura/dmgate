@@ -196,7 +196,9 @@ release_cache_lock() { exec 9>&-; }
 for name in $LADDER; do
   spec="$(rung "$name")" || { log "$name: unknown rung, skipped"; continue; }
   IFS='|' read -r model dir quant extra cards <<<"$spec"
-  [[ -n "$AGENT" ]] && extra="$extra --reasoning-parser $REASONING_PARSER"
+  # The agent's JSON without free whitespace: an unescaped quote ends a string early, and the model then
+  # fills the rest of its reply with blanks (dmgate.agent.loop.cut_short).
+  [[ -n "$AGENT" ]] && extra="$extra --reasoning-parser $REASONING_PARSER --structured-outputs-config {\"backend\":\"xgrammar\",\"disable_any_whitespace\":true}"
   tp="${TP:-${cards:-1}}"
   dest="$OUT/$name"
   mkdir -p "$dest"

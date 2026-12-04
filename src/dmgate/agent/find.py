@@ -76,6 +76,17 @@ def _compare(sign: str, n: int, got: int) -> bool:
     return got > n if sign == "+" else got < n if sign == "-" else got == n
 
 
+def _octal(symbolic: re.Match) -> str:
+    """`u+x,g+r` as octal bits."""
+    mode = 0
+    for part in symbolic[0].split(","):
+        who, bits = re.split(r"[+=]", part)
+        rwx = sum({"r": 4, "w": 2, "x": 1}[b] for b in set(bits))
+        for w in (set(who) if who and "a" not in who else set("ugo")):
+            mode |= rwx << {"u": 6, "g": 3, "o": 0}[w]
+    return f"{mode:o}"
+
+
 class Parser:
     """The expression after the starting points."""
 
@@ -186,6 +197,7 @@ class Parser:
             return lambda e: files.owner_of(world, e.path) == value
         if a == "-perm":
             m = re.fullmatch(r"([-/]?)([0-7]+)", value)
+            m = m or re.fullmatch(r"([-/]?)([0-7]+)", re.sub(r"[ugoa]*[+=][rwx]+(,[ugoa]*[+=][rwx]+)*$", _octal, value))
             if not m:
                 raise Unsupported(f"find -perm {value}")
             want = int(m[2], 8)

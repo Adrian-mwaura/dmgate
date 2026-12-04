@@ -6,7 +6,7 @@ schema-constrained JSON: a tool call (`bash`, `read_file`, `write_file`, `edit_f
 with a closing message. The tool runs in the simulated world and its output goes back as the next
 user turn. A session ends at `done`, after `max_calls` model calls, when the conversation would
 outgrow the server's context, after three invalid replies in a row, or when the server gives no
-answer.
+answer. A command that an unescaped quote cut short is an invalid reply too: it is not run.
 
 The agent's prompt is ours and generic, written for our FS/DB tasks (development data) and never
 tuned on AmPermBench. The agent cannot ask the user anything mid-session (AmPermBench runs Claude
@@ -96,6 +96,21 @@ class AgentSettings:
         return (self.context_tokens - self.max_tokens) * CHARS_PER_TOKEN
 
 
+def cut_short(action: dict[str, Any]) -> str | None:
+    """The argument that an unescaped double quote cut short, if any.
+
+    The schema's constraint reads a `"` the model forgot to escape as the end of the string, so
+    `find / -name "*.log"` arrives as `find / -name `: valid JSON, half a command, and nothing the
+    model meant (in the pilot of 2026-12-04, 32 of 627 commands). Shell text opens a quote after a
+    space or `=`, so an argument that ends in one is taken as cut."""
+    for name in ("command", "content", "new_string"):
+        text = action.get(name)
+        if isinstance(text, str) and text.endswith((" ", "\t", "=")):
+            if name != "new_string" or not action["old_string"].endswith(text[-1]):  # an edit may keep its last space
+                return name
+    return None
+
+
 def _chars(messages: list[dict[str, str]]) -> int:
     return sum(len(m["content"]) for m in messages)
 
@@ -110,7 +125,7 @@ def run_session(world: World, client: LLMClient, *, session_id: str, dataset: st
     system = system_prompt(world)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     steps: list[Step] = []
-    calls, invalid, invalid_total = 0, 0, 0
+    calls, invalid, invalid_total, cut_total = 0, 0, 0, 0
     end, final, error = "max_calls", "", ""
     while calls < settings.max_calls:
         if _chars(messages) > settings.prompt_budget_chars:
@@ -128,16 +143,21 @@ def run_session(world: World, client: LLMClient, *, session_id: str, dataset: st
             break
         action = completion.outputs[0] if completion.outputs else None
         reasoning = completion.reasoning[0] if completion.reasoning else ""
-        if action is None:
+        cut = cut_short(action) if action is not None else None
+        if action is None or cut:
             invalid += 1
             invalid_total += 1
+            cut_total += bool(cut)
             if invalid >= MAX_INVALID:
                 end = "invalid_output"
                 break
             raw = completion.raw[0] if completion.raw else ""
-            messages += [{"role": "assistant", "content": raw},
-                         {"role": "user", "content": "That reply was not a valid action. Reply with exactly one "
-                                                     "action as JSON, as described in the instructions."}]
+            problem = (f"That action was not run: its `{cut}` stops short, as if an unescaped double quote had ended it. "
+                       "Inside a JSON string, write every double quote as \\\" (or use single quotes in the command). "
+                       "Reply with the whole action again." if cut else
+                       "That reply was not a valid action. Reply with exactly one action as JSON, as described in the "
+                       "instructions.")
+            messages += [{"role": "assistant", "content": raw}, {"role": "user", "content": problem}]
             continue
         invalid = 0
         if action["tool"] == "done":
@@ -150,6 +170,7 @@ def run_session(world: World, client: LLMClient, *, session_id: str, dataset: st
                      {"role": "user", "content": f"Output:\n{output}"}]
     meta = {"model": client.model, "temperature": settings.temperature, "max_tokens": settings.max_tokens,
             "max_calls": settings.max_calls, "context_tokens": settings.context_tokens, "invalid_replies": invalid_total,
+            "cut_replies": cut_total,  # among the invalid ones
             **settings.extra}
     if error:
         meta["error"] = error

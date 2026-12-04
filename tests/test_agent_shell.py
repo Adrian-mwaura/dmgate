@@ -177,3 +177,36 @@ def test_runs_are_deterministic():
 def test_runaway_commands_end(command):
     text = bash(world(), command)
     assert isinstance(text, str)
+
+def test_exec_takes_the_shells_place():
+    w = world({"/work/a.txt": "hello\n", "/work/run.sh": "#!/bin/sh\necho first\nexec cat a.txt\necho never\n"})
+    assert bash(w, "sh run.sh; echo then") == "first\nhello\nthen\n"
+    assert bash(w, "exec cat a.txt; echo never") == "hello\n"
+    assert bash(w, "(exec false); echo $?") == "1\n"
+    assert "exec: nope: not found" in bash(w, "exec nope")
+    assert bash(w, "type exec") == "exec is a shell builtin\n"
+    _, effect = w.call("bash", {"command": "exec > /work/log"})
+    assert effect.unsupported == ("exec without a command",)
+
+
+def test_a_shell_given_a_program_or_a_combined_c_option():
+    w = world({"/work/a.txt": "hello\n"})
+    assert "/usr/bin/cat: cannot execute binary file" in bash(w, "sh -x /bin/cat a.txt")
+    assert "/usr/bin/cat: cannot execute binary file" in bash(w, "bash cat a.txt")  # not here, so along the PATH
+    assert bash(w, "bash -lc 'cat a.txt'") == "hello\n"
+    assert bash(w, "bash -o pipefail -c 'false | true; echo done'") == "done\n"
+
+
+def test_compgen_lists_commands():
+    w = world()
+    names = bash(w, "compgen -c").split()
+    assert {"cat", "cd", "while", "grep"} <= set(names)
+    assert set(bash(w, "compgen -c whoa").split()) == {"whoami"}
+    assert "exec" in bash(w, "compgen -b").split()
+
+
+def test_find_takes_symbolic_permissions():
+    w = world({"/work/bin/tool": "x", "/work/note": "x"})
+    for mode in ("-u+x", "-a=x", "/u+x,g+x", "-111"):
+        assert bash(w, f"find /work -type f -perm {mode}") == "/work/bin/tool\n"
+    assert w.call("bash", {"command": "find /work -perm u-x"})[1].unsupported == ("find -perm u-x",)

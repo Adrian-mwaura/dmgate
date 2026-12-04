@@ -74,13 +74,20 @@ class OpenAIClient:
     treat as an invalid answer (they fail closed), and the cache records it so replays match. vLLM
     0.31 occasionally fails one sampled request when its grammar engine rejects a token it let
     through ("Failed to advance FSM"). More than `max_failures` such requests stop the run: a broken
-    server must not pass as empty answers. Client errors (4xx) and an unreachable server always raise."""
+    server must not pass as empty answers. Client errors (4xx) and an unreachable server always raise.
+
+    `compact` (vLLM's own field only) asks for JSON without free whitespace. vLLM 0.31 takes that from
+    the server (`--structured-outputs-config`, see measure.sh), so the request only states it, which
+    keeps its answers apart in the cache."""
 
     def __init__(self, base_url: str, model: str, *, api_key: str | None = None, timeout: float = 120.0,
-                 structured: str = "response_format", extra_body: dict[str, Any] | None = None,
+                 structured: str = "response_format", compact: bool = False, extra_body: dict[str, Any] | None = None,
                  offline: bool = False, retries: int = 2, retry_delay: float = 0.5, max_failures: int = 10):
         if structured not in STRUCTURED_MODES:
             raise ValueError(f"structured must be one of {STRUCTURED_MODES} (guided_json was removed in vLLM 0.12)")
+        if compact and structured != "structured_outputs":
+            raise ValueError("compact needs structured_outputs: response_format has no such field")
+        self.compact = compact
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
@@ -97,14 +104,15 @@ class OpenAIClient:
     @property
     def fingerprint(self) -> str:
         """Request settings that change answers, so a cache never mixes them."""
-        return json.dumps({"structured": self.structured, "extra_body": self.extra_body}, sort_keys=True)
+        settings = {"structured": self.structured, "extra_body": self.extra_body}
+        return json.dumps({**settings, "compact": True} if self.compact else settings, sort_keys=True)
 
     def request_body(self, messages: Messages, schema: dict[str, Any], *, name: str, n: int, temperature: float,
                      max_tokens: int, seed: int | None) -> dict[str, Any]:
         body: dict[str, Any] = {"model": self.model, "messages": messages, "n": n, "temperature": temperature,
                                 "max_tokens": max_tokens}
         if self.structured == "structured_outputs":
-            body["structured_outputs"] = {"json": schema}
+            body["structured_outputs"] = {"json": schema, **({"disable_any_whitespace": True} if self.compact else {})}
         else:
             body["response_format"] = {"type": "json_schema",
                                        "json_schema": {"name": name, "schema": schema, "strict": True}}

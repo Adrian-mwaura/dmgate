@@ -263,8 +263,12 @@ The agent that produces M6's sessions is **Qwen3.8-27B-FP8** (decided 2026-12-02
 replacing Q7's Qwen3.5-35B-A3B), the 27B rung's weights already on the 3090 server: two cards,
 the weights kept in 8 bits. It thinks, so its server runs with a reasoning parser
 (`--reasoning-parser qwen3`) that returns the thinking apart from the action, and with a longer
-context (`MAX_LEN=65536` by default for agent runs). Sessions run in our own loop against
-simulated worlds (`dmgate.agent`): nothing executes for real, no Docker.
+context (`MAX_LEN=65536` by default for agent runs). It also answers in JSON without free whitespace
+(`--structured-outputs-config`, which vLLM 0.31 only takes from the server): when the model forgets
+to escape a `"` inside a command, the string ends there, and with free whitespace it then filled the
+rest of its reply with blanks. `measure.sh` passes both. Sessions run in our own loop against
+simulated worlds (`dmgate.agent`): nothing executes for real, no Docker. Sessions recorded before
+2026-12-04 replay at their own commit, with `--structured response_format`.
 
 Agent runs go through `measure.sh` and the queue like gate runs, with `AGENT` set:
 

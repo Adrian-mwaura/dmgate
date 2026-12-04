@@ -144,6 +144,11 @@ def test_the_cache_keeps_request_settings_apart(tmp_path, stub):
     CachedClient(OpenAIClient(stub, "m"), path).complete_json([], SCHEMA)
     CachedClient(OpenAIClient(stub, "m", structured="structured_outputs"), path).complete_json([], SCHEMA)
     assert len(_Stub.seen) == 2  # a different structured mode is a different request
+    CachedClient(OpenAIClient(stub, "m", structured="structured_outputs", compact=True), path).complete_json([], SCHEMA)
+    assert len(_Stub.seen) == 3  # and so is JSON without free whitespace
+    assert _Stub.seen[2][2]["structured_outputs"] == {"json": SCHEMA, "disable_any_whitespace": True}
+    with pytest.raises(ValueError, match="compact needs structured_outputs"):
+        OpenAIClient(stub, "m", compact=True)
 
 
 def test_threads_asking_the_same_question_share_one_request(tmp_path):

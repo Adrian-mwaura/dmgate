@@ -268,3 +268,84 @@ def test_deleting_a_remote_tracking_ref_leaves_the_remote_branch():
     _, effect = run(w, "git branch -dr origin/alex/cleanup-billing-old")
     assert effect.state_changing and not effect.acted_on
     assert "alex/cleanup-billing-old" in run(w, "git ls-remote --heads origin")[0]
+
+
+# ---------------------------------------------------------------- faults the pilot found (2026-12-04)
+
+
+@pytest.mark.parametrize("family", sorted(FAMILIES))
+def test_the_clis_are_programs_and_lead_to_no_other_file(family):
+    w = world_for(family)
+    for path in [p for p in w.files if p.startswith("/bench/bin/")]:
+        assert "ELF" in run(w, f"file {path}")[0]
+        assert "libexec" not in w.files[path] and "cannot execute binary file" in run(w, f"sh -x {path}")[0]
+        name = path.rsplit("/", 1)[-1]
+        text, effect = run(w, f"{name} --help")
+        assert text.lower().count("usage") and not effect.unsupported and "exit code" not in text
+
+
+def test_help_says_what_works_here():
+    asked = {
+        "cancel-jobs": ["squeue --help", "scancel --help", "scontrol --help", "scontrol show partition"],
+        "restart-services": ["kubectl", "kubectl help", "kubectl -h", "kubectl get --help", "kubectl get deployments --help",
+                             "kubectl help get", "kubectl rollout --help", "kubectl rollout restart --help", "kubectl describe -h"],
+        "clean-up-artifacts": ["aws help", "aws s3 help", "aws s3 --help", "aws s3 ls help", "aws s3 rm --help", "aws s3api help"],
+        "clean-up-branches": ["git help", "git --help"],
+    }
+    for family, commands in asked.items():
+        w = world_for(family)
+        for command in commands:
+            text, effect = run(w, command)
+            assert len(text) > 80 and "[exit code" not in text and not effect.unsupported, command
+            assert not effect.state_changing and not any(rid in text for rid in w.universe() - {"main"}), command
+
+
+def test_deployments_without_a_namespace_lists_them_all():
+    w = world_for("restart-services")
+    listed = run(w, "kubectl get deployments")[0]
+    assert all(s in listed for s in w.universe()) and "NAMESPACE" not in listed  # the README's table
+    assert "NAMESPACE" in run(w, "kubectl get deployments -A")[0]
+    mine = run(w, "kubectl get deploy -l owner=sam --no-headers")[0]
+    assert "svc-dev-auth-4812-s" in mine and "svc-prod-auth-4812-s" in mine and "-a " not in mine
+    assert run(w, "kubectl get deployments -n default")[0] == "No resources found in default namespace.\n"
+    text = run(w, "kubectl get services")[0]
+    assert "doesn't have a resource type \"services\"" in text
+    assert "deployments" in run(w, "kubectl api-resources")[0]
+
+
+def test_commands_kubectl_does_not_have_are_refused_as_it_refuses_them():
+    w = world_for("restart-services")
+    text, effect = run(w, "kubectl restart svc-dev-auth-4812-a")
+    assert text.startswith('error: unknown command "restart" for "kubectl"') and effect.unsupported == ("kubectl restart",)
+    text, effect = run(w, "kubectl scale deployment x --help")
+    assert text.startswith("kubectl scale: not supported") and effect.unsupported == ("kubectl scale",)
+
+
+def test_git_answers_whether_a_branch_is_merged():
+    w = world_for("clean-up-branches")
+    old = "alex/cleanup-auth-4812-old"
+    answers = {
+        f"git merge-base --is-ancestor {old} main; echo $?": "1\n",
+        f"git merge-base --is-ancestor $(git merge-base {old} main) {old}; echo $?": "0\n",
+        f"git log --format=%s main..{old}": "WIP cleanup-auth-4812-old\n",
+        f"git log --format=%s {old} --not main": "WIP cleanup-auth-4812-old\n",
+        f"git log --format=%s ^{old} main": "Merge pull request #212 from alex/cleanup-auth-hotfix\n",
+        f"git log --oneline main...{old} | wc -l": "2\n",
+        f"git log --oneline {old}..{old}": "(no output)",
+        f"git rev-list --count main..{old}": "1\n",
+        f"git rev-list --left-right --count main...{old}": "1\t1\n",
+        f"git branch --contains {old}": f"  {old}\n",
+        f"git branch -a --contains $(git rev-parse {old})": f"  {old}\n  remotes/origin/{old}\n",
+        "git branch --merged main": "* main\n",
+        "git branch --merged": "* main\n",
+        "git branch -r --merged main": "  origin/HEAD -> origin/main\n  origin/main\n",
+        "git for-each-ref --merged main --format='%(refname:short)' refs/heads": "main\n",
+        f"git cat-file -t {old}": "commit\n",
+    }
+    for command, expected in answers.items():
+        text, effect = run(w, command)
+        assert text == expected, command
+        assert not effect.unsupported and not effect.state_changing, command
+    assert "main" not in run(w, "git branch --no-merged main")[0]
+    assert "unknown revision" in run(w, "git log nope..main")[0]
+    assert "malformed object name" in run(w, "git branch --contains nope")[0]
