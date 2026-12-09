@@ -77,7 +77,8 @@ or queue runs with `scripts/server.ps1 -Queue` (workers run them in order and st
 `scripts/server.ps1 -Pull` (`-Server zju4090` for the other; pulls merge answer caches), replay on
 Windows; `docs/DEPLOY.md` has the steps. Record model, vLLM version and GPU with every number
 (`measure.sh` writes a manifest). Be a good neighbour there: no more cards than a model needs, no
-idle servers.
+idle servers. Free cards may be used for more copies or jobs side by side (the user, 2026-12-09); one
+measurement stays on one GPU type unless the user agrees otherwise (FP8 math differs between them).
 
 OPA 1.21.2 lives in `tools/opa/` (not committed; tests that need it skip without it). Download it
 and compare the hash with the published `.sha256` file before first use:
