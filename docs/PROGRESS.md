@@ -1107,7 +1107,8 @@ and they count in no result (Qwen3.8-27B-FP8 as the agent, vLLM 0.31.0, two RTX 
    faults are fixed (Section 7.17). The reads the gate blocks in them are being debated: too-wide
    reads are now narrowed (Section 7.18) and what a request refers to may be read (Section 7.19).
    Left are database reads above the ceiling or beyond the named rows, and colleagues' items. The pilot has
-   run and its faults are fixed (Section 7.20); next, the harness and the gate are frozen and the main run starts.
+   run and its faults are fixed (Section 7.20). The harness and the gate are frozen (commit `bdf6a76`), and the main
+   run started on 2026-12-09; the gate then runs over its sessions offline, at the same commit.
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the

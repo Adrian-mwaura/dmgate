@@ -2320,3 +2320,8 @@ derived = "run 20261204-024754-measure, sessions.manifest.jsonl: seconds_per_ses
 doc = "DESIGN.md"
 anchor = '''| 2026-12-04 | **M6, the pilot: faults in our harness, fixed before the freeze**'''
 reason = "runs 20261204-014241-measure (first) and 20261204-024754-measure (rerun), qwen38-27b-fp8/sessions.jsonl: ends, steps, unsupported steps, cut commands, meta.invalid_replies and meta.cut_replies; time from sessions.manifest.jsonl. The replay of the rerun's steps through the fixed simulator (439 steps, no difference in changed resources) was a scratch run, not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-09 | **M6: the harness and the gate frozen, the main run started**'''
+reason = "run 20261209-063308-measure/manifest.txt (commit bdf6a76d); 120 prompts and 4 sessions each are the main slice of dmgate.agent.tasks (128 minus the 8 pilot prompts) and position 4c"
