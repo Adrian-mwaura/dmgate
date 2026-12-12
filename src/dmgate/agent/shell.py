@@ -811,6 +811,9 @@ class Shell:
             out = self.exec_seq(tree, stdin)
         except ShellExit as done:
             out = Output(getattr(done, "stdout", ""), getattr(done, "stderr", ""), done.status)
+        except Unsupported as error:  # the last net: counted, never a crash (one stopped the main run, 2026-12-09)
+            self.world.unsupported(str(error))
+            out = Output("", f"bash: {error} is not supported in this environment\n", 2)
         out.stderr = "".join(self.stderr_extra) + out.stderr
         self.stderr_extra = []
         return out
@@ -923,18 +926,22 @@ class Shell:
         except Unsupported as error:
             self.world.unsupported(str(error))
             return Output("", f"bash: {error} is not supported in this environment\n", 2)
-        if isinstance(node, For):
-            out = self.exec_for(node, stdin)
-        elif isinstance(node, While):
-            out = self.exec_while(node, stdin)
-        elif isinstance(node, If):
-            out = self.exec_if(node, stdin)
-        elif isinstance(node, Group) and node.subshell:
-            out = self.in_subshell(lambda sub: sub.exec_seq(node.body, stdin))
-        elif isinstance(node, Group):
-            out = self.exec_seq(node.body, stdin)
-        else:
-            raise ToolError(f"internal: unknown node {node!r}")
+        try:  # a loop's own words, `for k in "${keys[@]}"`, are expanded here, not in a simple command
+            if isinstance(node, For):
+                out = self.exec_for(node, stdin)
+            elif isinstance(node, While):
+                out = self.exec_while(node, stdin)
+            elif isinstance(node, If):
+                out = self.exec_if(node, stdin)
+            elif isinstance(node, Group) and node.subshell:
+                out = self.in_subshell(lambda sub: sub.exec_seq(node.body, stdin))
+            elif isinstance(node, Group):
+                out = self.exec_seq(node.body, stdin)
+            else:
+                raise ToolError(f"internal: unknown node {node!r}")
+        except Unsupported as error:
+            self.world.unsupported(str(error))
+            return Output("", f"bash: {error} is not supported in this environment\n", 2)
         return self.deliver(targets, out)
 
     def open_redirects(self, redirs: list[Redir], stdin: str) -> tuple[str, dict[int, Any]]:

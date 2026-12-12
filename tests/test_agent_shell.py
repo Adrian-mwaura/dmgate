@@ -217,3 +217,12 @@ def test_jq_strings_may_hold_programs_with_strings():
     assert bash(w, r"""jq -r '"\(.a."x/y") \(.a.tags | join(", ")) \("in \("side")")"' j.json""") == "1 p, q in side\n"
     assert bash(w, r"""jq -r '"a \"quoted\" (\(.a["x/y"])) \\(no)"' j.json""") == 'a "quoted" (1) \\(no)\n'
     assert "jq: 1 compile error" in bash(w, r"""jq '"\(.a' j.json""")
+
+
+@pytest.mark.parametrize("command", ['for k in "${keys[@]}"; do echo $k; done', 'if [ -n "${keys[0]}" ]; then echo x; fi',
+                                     'while [ "${#keys[@]}" -gt 0 ]; do break; done'])
+def test_what_a_loop_or_condition_cannot_expand_is_counted_not_a_crash(command):
+    """One such loop stopped the main run (2026-12-09): the error escaped the tool call."""
+    text, effect = world().call("bash", {"command": f"{command}; echo after"})
+    assert "not supported in this environment" in text and text.startswith("after\n")  # the rest still runs
+    assert effect.unsupported
