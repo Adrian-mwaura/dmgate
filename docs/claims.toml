@@ -2325,3 +2325,13 @@ reason = "runs 20261204-014241-measure (first) and 20261204-024754-measure (reru
 doc = "DESIGN.md"
 anchor = '''| 2026-12-09 | **M6: the harness and the gate frozen, the main run started**'''
 reason = "run 20261209-063308-measure/manifest.txt (commit bdf6a76d); 120 prompts and 4 sessions each are the main slice of dmgate.agent.tasks (128 minus the 8 pilot prompts) and position 4c"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''a simulator crash stopped it after 434 of 480 sessions'''
+derived = "run 20261209-063308-measure, qwen38-27b-fp8/sessions.jsonl: 434 lines; agent.log ends in the traceback (Unsupported: shell: ${keys[@]})"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-12 | **M6: the main run stopped by a simulator crash, finished from the fixed commit**'''
+reason = "run 20261209-063308-measure (sessions.jsonl: 434 sessions, 4,818 steps; agent.log: the traceback); the replay through the fixed simulator was a scratch run, not kept; the new run's commit is in 20261212-071711-measure/manifest.txt"
