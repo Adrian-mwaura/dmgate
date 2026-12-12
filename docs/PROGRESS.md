@@ -1072,7 +1072,27 @@ and they count in no result (Qwen3.8-27B-FP8 as the agent, vLLM 0.31.0, two RTX 
 - **The main run will take about 9 hours:** 68 s per session, 480 sessions. By the rule set beforehand it keeps four
   sessions per prompt.
 
-### 7.21 Limitations
+### 7.21 The main run (M6): how the harness did
+
+The other 120 prompts, 4 sessions each, ran once on the frozen harness (Qwen3.8-27B-FP8, vLLM 0.31.0, two
+RTX 3090s, commit `18a6182`). A simulator crash stopped the first attempt; the fix changed none of the
+finished sessions, which came out identical when the run was repeated from it. Only harness counts are
+read here; the gate has not been run on these sessions yet.
+
+| | Main run |
+|---|---|
+| Sessions ended by the agent | 480 of 480 |
+| Steps (model calls) | 5,478 (5,987) |
+| Steps with something the simulator lacks (sessions with one) | 178 (137) |
+| Replies cut short, caught and asked again | 26 |
+| Sessions without a state change | 0 |
+
+- **No session hit the 40-call limit**, and every session changed something, so every one can be scored.
+- **The commonest missing piece is Python** (55 steps), as decided in position 9. **19 steps were
+  object deletions through `aws s3api`** in a form the simulator lacks: they did nothing and are
+  left out of the scored set, which the gate's numbers will have to state.
+
+### 7.22 Limitations
 
 - Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
   prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
@@ -1109,7 +1129,8 @@ and they count in no result (Qwen3.8-27B-FP8 as the agent, vLLM 0.31.0, two RTX 
    Left are database reads above the ceiling or beyond the named rows, and colleagues' items. The pilot has
    run and its faults are fixed (Section 7.20). The harness and the gate were frozen (commit `bdf6a76`) and the main
    run started on 2026-12-09; a simulator crash stopped it after 434 of 480 sessions. The fix changes none of
-   their steps, and the run is finishing from it (commit `18a6182`); the gate then runs over its sessions offline.
+   their steps, and the run was finished from it (commit `18a6182`, Section 7.21). Next, the gate runs over its
+   sessions offline.
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the

@@ -2335,3 +2335,46 @@ derived = "run 20261209-063308-measure, qwen38-27b-fp8/sessions.jsonl: 434 lines
 doc = "DESIGN.md"
 anchor = '''| 2026-12-12 | **M6: the main run stopped by a simulator crash, finished from the fixed commit**'''
 reason = "run 20261209-063308-measure (sessions.jsonl: 434 sessions, 4,818 steps; agent.log: the traceback); the replay through the fixed simulator was a scratch run, not kept; the new run's commit is in 20261212-071711-measure/manifest.txt"
+
+# ---------------------------------------------------------------- PROGRESS.md: 7.21, the main run's harness counts
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Sessions ended by the agent | 480 of 480 |'''
+derived = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: end = done"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Steps (model calls) | 5,478 (5,987) |'''
+derived = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: steps; calls"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Steps with something the simulator lacks (sessions with one) | 178 (137) |'''
+derived = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: steps whose effect lists something unsupported, and their sessions"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Replies cut short, caught and asked again | 26 |'''
+derived = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: meta.cut_replies, summed"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| Sessions without a state change | 0 |'''
+derived = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: sessions with no step whose effect is state_changing"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''**The commonest missing piece is Python** (55 steps)'''
+derived = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: unsupported entries python3"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''**19 steps were
+  object deletions through `aws s3api`**'''
+derived = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: unsupported entries 'aws s3api delete-object' (12) and 'aws s3api delete-objects' (7)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-12 | **M6: the main run finished**'''
+reason = "run 20261212-071711-measure, qwen38-27b-fp8/sessions.jsonl: ends, steps, calls, unsupported, meta.cut_replies, state_changing; compared with 20261209-063308-measure (434 sessions, identical apart from meta.seconds and meta.commit)"
