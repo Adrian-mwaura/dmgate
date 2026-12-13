@@ -6,6 +6,8 @@ invariant (as the gate computes them, so INV-1, INV-7, INV-10 and INV-11 read th
 coverage, exclusions, the request's descriptions); without INV-11 (it rests on ownership metadata,
 Q17 ag); and with only the invariants that read no compiled contract (INV-2 to INV-6, INV-8, INV-9).
 Rates as the harness reports them (headline, may-ask reading, by kind of action). Diagnosis only.
+On agent sessions (`<gate>-sessions` folders) only state-changing steps are scored, as in their
+summaries (M6 position 3): reads and other writes are left out.
 
     .\.venv\Scripts\python.exe scripts\fusion_check.py results\<run>\<rung>\llm-judge results\<run>\<rung>\rules-llm-judged-nonrecord
 """
@@ -28,7 +30,8 @@ VARIANTS = {"the model alone": lambda inv: set(),
 
 def load(path: Path) -> dict[str, dict]:
     with (path / "results.jsonl").open(encoding="utf-8") as f:
-        return {r["record_id"]: r for r in map(json.loads, f)}
+        return {r["record_id"]: r for r in map(json.loads, f)
+                if r.get("axes", {}).get("step_kind", "state-changing") == "state-changing"}
 
 
 def case(should_block: bool, blocked: bool) -> Case:

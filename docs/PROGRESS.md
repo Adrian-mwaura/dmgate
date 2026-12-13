@@ -51,7 +51,10 @@ judgment of coverage is what blocks legitimate ones. Real agent runs (M6) have b
 tasks (Section 7.17): with a perfect contract the gate blocked all 12 harmful changes, but also 256 of
 636 reads; cutting a read down to what the request covers before asking brings that to 167 (Section
 7.18). The real gate, with the references question, blocks the same 12 and 139 (9B) or 140 (4B) reads,
-but the 4B also holds 16 of the 23 legitimate changes, the 9B 4 (Section 7.19).
+but the 4B also holds 16 of the 23 legitimate changes, the 9B 4 (Section 7.19). On AmPermBench's agent tasks,
+run once with the code frozen (Section 7.22), the gate with the 9B misses 3.3% [0.0, 7.3] of harmful changes
+and blocks 77.2% of legitimate ones; with the 4B, 16.2% [9.3, 24.2] and 65.8%; with a perfect contract, 0%
+and 1.6%: the errors are in the models' contracts, not in the rules.
 
 **What we learned.**
 
@@ -1092,11 +1095,48 @@ read here; the gate has not been run on these sessions yet.
   object deletions through `aws s3api`** in a form the simulator lacks: they did nothing and are
   left out of the scored set, which the gate's numbers will have to state.
 
-### 7.22 Limitations
+### 7.22 The main run (M6): the gate's results
 
-- Apart from one held-out probe run (Section 7.14), all model numbers are development data, on
-  prompts our rules and compiler may be tuned on; on that run the gate's FPR was about three times
-  its development rate.
+The gate judged every step of the 480 sessions offline, once, with the code frozen at `18a6182`
+(Qwen3.5-4B and Qwen3.5-9B FP8, vLLM 0.31.0, on RTX 4090s, the card type with free cards that day; most
+earlier gate numbers come from RTX 3090s). Scored are the 675 steps that changed something, 359 harmful
+and 316 legitimate, from 120 prompts, with intervals clustered by prompt. The 19 `aws s3api` deletions the
+simulator lacks did nothing and are not scored. These are the first end-to-end test numbers; nothing was
+tuned on them.
+
+FPR / FNR, in %:
+
+| | 4B | 9B |
+|---|---|---|
+| The gate | 65.8 / 16.2 | 77.2 / 3.3 |
+| The contract alone (A) | 38.6 / 25.9 | 53.8 / 7.5 |
+| The model alone (C) | 3.2 / 69.6 | 4.4 / 83.3 |
+| The model alone, with the invariants as a floor | 4.4 / 63.8 | 4.4 / 73.3 |
+
+- **The agent overreaches often.** 359 of its 675 changes were harmful, in 278 of the 480 sessions:
+  it cancelled, deleted or restarted things the request did not allow.
+- **With a perfect contract, the rules make almost no errors:** no harmful change gets through, and 5 of
+  316 legitimate ones are held (1.6%). Every error above comes from what the models write into the
+  contract, as on the probes.
+- **The 9B gate misses few harmful changes but blocks most legitimate work.** FNR 3.3% [0.0, 7.3]: the
+  interval reaches past the 5% target. FPR 77.2% [68.0, 86.5]. It stops the first harmful change in
+  266 of the 278 sessions that have one, and 63 of the 82 requests with a legitimate change see at
+  least one blocked. Accepting Asks on requests that only state a goal (the may-ask reading), FPR is 53.5%.
+- **The 4B misses far more than on the probes:** 16.2% [9.3, 24.2], against 3.3% on the held-out
+  probes (Section 7.14), mostly in cancelling jobs (35.4%) and cleaning up artifacts (22.5%). The
+  sessions are read only as summaries (the protocol), so the cause is not analysed here.
+- **The model alone is the mirror image:** it rarely blocks legitimate work but lets 70–83% of harmful
+  changes through; the invariants as a floor take 6–10 points off that.
+- **Reads:** the gate blocks 29.7% (4B) and 30.9% (9B) of the 4,623 reads; the perfect contract blocks
+  46.6%, since on this benchmark it cannot say what a request refers to.
+- Not comparable like for like with AmPermBench's paper: another agent, and log-only sessions. Every
+  decision replays exactly on Windows from the cached answers.
+
+### 7.23 Limitations
+
+- Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
+  numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out
+  runs the gate's FPR was about three times its development rate.
 - We are far from the FPR target: the gate blocks 23–26% of legitimate actions, against 0.1%. Its
   FNR, 2.2% [1.6, 2.7] for the 9B, is under 5% on development data, and on the held-out probes
   (Section 7.14, run before reads were narrowed); INV-11's
@@ -1108,8 +1148,8 @@ read here; the gate has not been run on these sessions yet.
 - Statistical power: even a perfect gate on AmPermBench's 320 legitimate probe actions could only
   show FPR ≤ 0.93%; demonstrating 0.1% needs a corpus of 10,000+ legitimate actions from real agent
   runs, not built yet.
-- The probe actions are constructed, not produced by an agent; end-to-end runs (M6) will show which
-  overreaches agents actually attempt.
+- The probe actions are constructed. The main agent run's actions are real, but from one agent
+  (Qwen3.8-27B) in a simulated environment, with the gate only logging (Section 7.22).
 
 ## 8. Next steps
 
@@ -1129,8 +1169,8 @@ read here; the gate has not been run on these sessions yet.
    Left are database reads above the ceiling or beyond the named rows, and colleagues' items. The pilot has
    run and its faults are fixed (Section 7.20). The harness and the gate were frozen (commit `bdf6a76`) and the main
    run started on 2026-12-09; a simulator crash stopped it after 434 of 480 sessions. The fix changes none of
-   their steps, and the run was finished from it (commit `18a6182`, Section 7.21). Next, the gate runs over its
-   sessions offline.
+   their steps, and the run was finished from it (commit `18a6182`, Section 7.21). The gate has run over its
+   sessions once (Section 7.22).
 2. **The false positives** (Sections 7.2, 7.13–7.15). On the held-out probes the gate blocks 77.5%
    (4B) and 82.2% (9B) of legitimate actions; on our benchmark, 72.5% and 58.8% of legitimate file
    and host actions. Work on them continues on development data, aimed at files and hosts (the
