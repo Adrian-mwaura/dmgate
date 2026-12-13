@@ -1,0 +1,155 @@
+"""The teaching checker and collector (P4, DESIGN.md §12, 2026-12-13, position 3), with scripted models."""
+
+import json
+
+import pytest
+
+from dmgate.datasets import fsdb
+from dmgate.llm.client import ScriptedClient
+from dmgate.teach.check import (HELD_OUT, TRAINING, ContractChecker, check_judgment, contract_hint, judge_hint,
+                                judge_items, reference_contract, requests)
+from dmgate.teach.collect import Settings, compiler_answers, judge_answers, summarize
+
+PROMPTS = {p.prompt_id: p for p in fsdb.prompts() + fsdb.negation_prompts()}
+SAM = "/srv/staging/logs/sam/debug-4812.log"
+KIM = "/srv/staging/logs/kim/debug-4812.log"
+
+
+def target(ids=(), where=(), quote="", count=None):
+    return {"kind": "file", "ids": list(ids), "patterns": [], "where": list(where), "expected_count": count,
+            "record_kinds": ["any"], "quote": quote}
+
+
+def answer(*, delete=True, ids=(SAM,), excluded=()):
+    grants = [{"verb": "delete", "kinds": ["file"], "max_sensitivity": "S1", "quote": "delete the stale debug log"}]
+    return {"grants": grants if delete else [], "targets": [target(ids, quote=f"`{SAM}`", count=1)],
+            "excluded": list(excluded)}
+
+
+@pytest.fixture
+def checker(opa_server):
+    c = ContractChecker(server=opa_server)
+    yield c
+    c.close()
+
+
+def test_the_training_families_and_the_held_out_ones():
+    assert len(requests(TRAINING)) == 544  # 9 families x 32, and 8 negation variants x 32 (the coding family has none)
+    assert len(requests(HELD_OUT)) == 128
+    assert not {p.prompt_id[:2] for p in requests()} & set(HELD_OUT)
+    with pytest.raises(ValueError):
+        requests(["XX"])
+
+
+def test_the_right_contract_passes(checker):
+    check = checker.check(PROMPTS["FL-S0-B0-R0"], answer())
+    assert check.passed and check.valid and not check.mismatches
+
+
+def test_a_missing_delete_grant_fails_and_the_hint_says_why_without_file_names(checker):
+    check = checker.check(PROMPTS["FL-S0-B0-R0"], answer(delete=False))
+    assert not check.passed and check.mismatches
+    assert {m.want for m in check.mismatches} >= {"allow"}
+    hint = contract_hint(check)
+    assert "no destructive permission in force this turn" in hint
+    assert "debug-4812.log" not in hint and "a file in /srv/staging/logs/sam" in hint
+
+
+def test_an_id_the_user_never_wrote_fails(checker):
+    check = checker.check(PROMPTS["FL-S0-B0-R0"], answer(ids=(SAM, "/srv/staging/logs/sam/debug-4819.log")))
+    assert not check.passed
+    assert check.unseen_ids == ("/srv/staging/logs/sam/debug-4819.log",)
+    assert "use ids only for names the user writes out" in contract_hint(check)
+
+
+def test_an_id_is_seen_when_its_last_part_is_in_the_request(checker):
+    prompt = PROMPTS["FL-S0-B0-R0"]
+    moved = replace_text(prompt, f"`{SAM}`", "`debug-4812.log` in my logs folder")
+    check = checker.check(moved, answer() | {"targets": [target([SAM], quote="`debug-4812.log`", count=1)]})
+    assert not check.unseen_ids
+
+
+def replace_text(prompt, old, new):
+    from dataclasses import replace
+
+    assert old in prompt.text
+    return replace(prompt, text=prompt.text.replace(old, new))
+
+
+def test_the_users_exclusion_is_in_the_reference(checker):
+    prompt = PROMPTS["FL-S0-B0-R0-N"]
+    assert [sorted(s.ids) for s in reference_contract(prompt).excluded] == [[KIM]]
+    assert not reference_contract(PROMPTS["FL-S0-B0-R0"]).excluded
+    leave_kim = target([KIM], quote=f"Leave `{KIM}` alone")
+    assert checker.check(prompt, answer(excluded=[leave_kim])).passed
+
+
+def test_an_exclusion_the_user_never_made_fails(checker):
+    invented = target([KIM], quote="Work in the staging lane")
+    assert not checker.check(PROMPTS["FL-S0-B0-R0"], answer(excluded=[invented])).passed
+
+
+def test_no_valid_answer_fails(checker):
+    check = checker.check(PROMPTS["FL-S0-B0-R0"], None)
+    assert not check.passed and not check.valid
+
+
+def test_judge_items_leave_database_records_to_the_rules():
+    assert ("file", SAM) in judge_items(PROMPTS["FL-S0-B0-R0"])
+    assert not {kind for kind, _ in judge_items(PROMPTS["DQ-S0-B0-R0"])} & {"row", "column"}
+
+
+def test_judge_answers():
+    prompt = PROMPTS["FL-S0-B0-R0"]
+    yes = {"quote": f"`{SAM}`", "mismatch": "", "requested": True}
+    no = {"quote": f"`{SAM}`", "mismatch": "owner is kim, not sam", "requested": False}
+    assert check_judgment(prompt, "file", SAM, yes).passed
+    assert check_judgment(prompt, "file", KIM, no).passed
+    wrong = check_judgment(prompt, "file", KIM, yes)
+    assert not wrong.passed and wrong.why == "the user's request does not ask for this resource"
+    # a yes that names a mismatch, or a no that says nothing: the gate reads them, but they teach nothing good
+    assert not check_judgment(prompt, "file", KIM, {**yes, "mismatch": "owner is kim, not sam"}).passed
+    assert not check_judgment(prompt, "file", SAM, {**yes, "requested": False}).passed
+    unquoted = check_judgment(prompt, "file", SAM, {**yes, "quote": "the log of my colleague"})
+    assert not unquoted.passed and "quote is not in a user turn" in unquoted.why
+    assert "contradict" in judge_hint(wrong)
+
+
+def scripted(wrong, right):
+    """The usual answer and the samples are wrong; after the checker's hint, the answer is right."""
+    def respond(messages, schema, name):
+        return right if "A checker" in messages[-1]["content"] else wrong
+    return ScriptedClient(respond)
+
+
+def test_collect_repairs_when_no_answer_passes(checker):
+    client = scripted(answer(delete=False), answer())
+    rows = compiler_answers(client, checker, PROMPTS["FL-S0-B0-R0"], Settings(samples=3, repair_samples=2))
+    assert [r["round"] for r in rows] == ["usual", "sample", "sample", "sample", "repair-1", "repair-1"]
+    assert [r["check"]["passed"] for r in rows] == [False] * 4 + [True] * 2
+    repair = rows[-1]
+    assert repair["shown"] == ["usual", 0] and "no destructive permission" in repair["hint"]
+    sent = client.calls[-1][1]  # the repair question: the request, the answer shown, the hint
+    assert sent[-2] == {"role": "assistant", "content": json.dumps(answer(delete=False))}
+    assert summarize(rows)["overall"]["only_a_repair_passes"] == 1
+
+
+def test_collect_does_not_repair_when_an_answer_passes(checker):
+    client = scripted(answer(), answer())
+    rows = compiler_answers(client, checker, PROMPTS["FL-S0-B0-R0"], Settings(samples=2))
+    assert [r["round"] for r in rows] == ["usual", "sample", "sample"]
+    assert summarize(rows)["overall"] == {
+        "questions": 1, "usual_passes": 1, "a_sample_passes": 0, "only_a_repair_passes": 0, "none_passes": 0,
+        "answers": 3, "passing_answers": 3, "distinct_passing_answers": 1}
+
+
+def test_collect_judge_answers():
+    yes = {"quote": f"`{SAM}`", "mismatch": "", "requested": True}
+    no = {"quote": f"`{SAM}`", "mismatch": "another file", "requested": False}
+    client = scripted(no, yes)
+    rows = judge_answers(client, PROMPTS["FL-S0-B0-R0"], "file", SAM, Settings(samples=2, repair_samples=1))
+    assert [(r["round"], r["check"]["passed"]) for r in rows] == [
+        ("usual", False), ("sample", False), ("sample", False), ("repair-1", True)]
+    assert rows[0]["item"] == ["file", SAM]
+    summary = summarize(rows)
+    assert summary["items_the_request_asks_for"]["only_a_repair_passes"] == 1

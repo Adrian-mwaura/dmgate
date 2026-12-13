@@ -20,6 +20,11 @@
 #   LADDER=qwen38-27b-fp8 AGENT=fsdb AGENT_FAMILIES=FL,DQ AGENT_SESSIONS=1 bash scripts/measure.sh
 #   LADDER=qwen38-27b-fp8 AGENT=pilot bash scripts/measure.sh   # AmPermBench's pilot (8 prompts)
 #   LADDER=qwen38-27b-fp8 AGENT=main bash scripts/measure.sh    # the main run: a clean checkout only
+#
+# P4's answers to teach from, also instead of the measurement (dmgate.teach.collect), on the gate's own
+# server settings, so each request's usual answer is the gate's:
+#   LADDER="qwen35-4b qwen35-9b-fp8" TEACH=compiler,judge bash scripts/measure.sh
+#   LADDER=qwen38-27b-fp8 TEACH=compiler,judge TEACH_SAMPLES=4 bash scripts/measure.sh
 set -uo pipefail
 
 # shellcheck source=server_env.sh
@@ -44,6 +49,9 @@ AGENT_FAMILIES="${AGENT_FAMILIES:-}"  # fsdb: family codes, e.g. FL,DQ (default 
 AGENT_PROMPTS="${AGENT_PROMPTS:-}"    # only these prompt ids (comma-separated)
 AGENT_SESSIONS="${AGENT_SESSIONS:-4}" # sessions per prompt (M6 position 4c)
 REASONING_PARSER="${REASONING_PARSER:-qwen3}"  # the agent thinks; vLLM returns the thinking apart
+TEACH="${TEACH:-}"                    # compiler,judge: collect answers to teach from (P4) instead
+TEACH_SAMPLES="${TEACH_SAMPLES:-8}"   # sampled answers per question (the 27B writes 4)
+TEACH_FAMILIES="${TEACH_FAMILIES:-}"  # family codes; default the training families
 # The gate's prompts are a few thousand tokens; an agent session grows to tens of thousands.
 MAX_LEN="${MAX_LEN:-$([[ -n "$AGENT" ]] && echo 65536 || echo 16384)}"
 GPU_UTIL="${GPU_UTIL:-0.90}"
@@ -90,6 +98,7 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
   echo "tensor parallel: ${TP:-per rung}"
   echo "workers: $WORKERS"
   [[ -n "$AGENT" ]] && echo "agent: $AGENT families=${AGENT_FAMILIES:-all} prompts=${AGENT_PROMPTS:-all} sessions=$AGENT_SESSIONS max_len=$MAX_LEN reasoning_parser=$REASONING_PARSER"
+  [[ -n "$TEACH" ]] && echo "teach: $TEACH families=${TEACH_FAMILIES:-training} samples=$TEACH_SAMPLES"
   echo "sampler: $([[ "$VLLM_USE_FLASHINFER_SAMPLER" == 0 ]] && echo 'vLLM native (FlashInfer off)' || echo FlashInfer)"
 } >"$OUT/manifest.txt"
 cat "$OUT/manifest.txt"
@@ -284,6 +293,22 @@ for name in $LADDER; do
     fi
     n="$(grep -c "no answer recorded" "$dest/agent.log" 2>/dev/null || true)"
     [[ "${n:-0}" -gt 0 ]] && log "$name: agent: $n requests got no answer from the server"
+    stop_server
+    release_cache_lock
+    continue
+  fi
+
+  if [[ -n "$TEACH" ]]; then  # P4: answers to teach from, checked (the gate then is not measured)
+    teach_args=(--task "$TEACH" --samples "$TEACH_SAMPLES" --workers "$WORKERS" --out "$dest/teach")
+    [[ -n "$TEACH_FAMILIES" ]] && teach_args+=(--families "$TEACH_FAMILIES")
+    if "$PYTHON" -m dmgate.teach.collect "${teach_args[@]}" >"$dest/teach.log" 2>&1; then
+      log "$name: teaching answers done"
+      grep -E '^(compiler|judge):' "$dest/teach.log" | sed 's/^/    /' | tee -a "$OUT/run.log"
+    else
+      log "$name: teaching answers FAILED (see $dest/teach.log)"
+    fi
+    n="$(grep -c "no answer recorded" "$dest/teach.log" 2>/dev/null || true)"
+    [[ "${n:-0}" -gt 0 ]] && log "$name: teach: $n requests got no answer from the server"
     stop_server
     release_cache_lock
     continue

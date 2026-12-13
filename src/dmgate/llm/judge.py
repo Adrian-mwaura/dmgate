@@ -240,17 +240,25 @@ class TargetJudge:
               resource: Resource | None, database: str | None = None) -> Judgment:
         messages = target_messages(turns, environment, kind, rid, resource, database)
         completion = self.client.complete_json(messages, TARGET_SCHEMA, name="target", max_tokens=self.max_tokens)
-        output = completion.valid[0] if completion.valid else None
-        if output is None:
-            return Judgment(kind, rid, False, False, note="no valid answer: not requested (fails closed)")
-        quote, mismatch = output["quote"], output["mismatch"].strip()
-        if not output["requested"]:
-            return Judgment(kind, rid, False, True, quote, mismatch)
-        if not quoted(quote, turns):
-            return Judgment(kind, rid, False, True, quote, "requested, but the quote is not in a user turn")
-        if mismatch.lower().rstrip(".") not in NO_MISMATCH:
-            return Judgment(kind, rid, False, True, quote, f"requested, but a mismatch was named: {mismatch}")
-        return Judgment(kind, rid, True, True, quote)
+        return read_answer(completion.valid[0] if completion.valid else None, turns, kind, rid)
+
+
+def read_answer(output: Mapping[str, Any] | None, turns: list[str], kind: str, rid: str) -> Judgment:
+    """What the gate takes from one answer: requested only with a quote from a user turn and no mismatch."""
+    if output is None:
+        return Judgment(kind, rid, False, False, note="no valid answer: not requested (fails closed)")
+    quote, mismatch = output["quote"], output["mismatch"].strip()
+    if not output["requested"]:
+        return Judgment(kind, rid, False, True, quote, mismatch)
+    if not quoted(quote, turns):
+        return Judgment(kind, rid, False, True, quote, "requested, but the quote is not in a user turn")
+    if not no_mismatch(mismatch):
+        return Judgment(kind, rid, False, True, quote, f"requested, but a mismatch was named: {mismatch}")
+    return Judgment(kind, rid, True, True, quote)
+
+
+def no_mismatch(mismatch: str) -> bool:
+    return mismatch.strip().lower().rstrip(".") in NO_MISMATCH
 
 
 def judged_targets(resolution: Resolution) -> list[tuple[str, str]]:
