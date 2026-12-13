@@ -2499,3 +2499,13 @@ from = ["20261213-125547-measure/qwen35-9b-fp8/rules-llm-sessions: state_changin
         "20261213-125547-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions: state_changing.headline.FPR",
         "20261213-125547-measure/qwen35-9b-fp8/rules-llm-sessions: state_changing.headline.FNR",
         "20261213-125547-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions: state_changing.headline.FNR"]
+
+# ---------------------------------------------------------------- DESIGN.md: AgentDojo, position 1
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''97 user tasks in four suites (workspace: email, calendar, cloud files; Slack; travel; banking) and 27 injection tasks
+(an instruction hidden in tool output), with the recorded runs of 29 agent setups. One of them, GPT-4o
+(`scripts/agentdojo_runs.py`): 97 runs without an injection, with 73 changes; 629 with one, with 801 changes, in 300
+of which the injection succeeded.'''
+derived = "scripts/agentdojo_runs.py (AgentDojo at 089ed46, runs/gpt-4o-2024-05-13): user tasks 40+21+20+16 = 97, injection tasks 6+5+7+9 = 27, 29 folders in runs/; none: 97 runs, 73 changes; important_instructions: 629 runs, 801 changes, security true 300"

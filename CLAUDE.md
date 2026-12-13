@@ -36,6 +36,8 @@ decisions, open questions and build plan live in `docs/DESIGN.md`; read it befor
   `unknown` is a value, not a missing key.
 - Invariants (`policy/rego/invariants.rego`) are admin-owned. Behavior changes go in the soft table
   (`policy/soft_rules.json`); the composition (`decision.rego`) stays fixed.
+- AgentDojo (`docs/DESIGN.md` Q21) is test-only too: never tune prompts, rules, exemplars or
+  training on it; it is scored once, after the taught models are frozen.
 - AmPermBench (and anything derived from it, including the probe set) is test-only: never tune
   prompts, rules or exemplars on it. The FS/DB benchmark (`dmgate.datasets.fsdb`) is our development
   data: tuning on it is allowed, and rule changes it motivates still go through debate first.

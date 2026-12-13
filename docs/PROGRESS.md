@@ -1182,7 +1182,8 @@ FPR / FNR, in %:
    compiler levers for Q17 (ab) were tried and failed (Section 7.13): accepting quotes the model
    shortens (replayed, rejected) and defining exec in the prompt (compiler v5, reverted). Decided
    2026-12-13, after the main run (Section 7.22): teaching the models (LoRA, P4) on our own tasks comes
-   first; how is being debated (DESIGN Q20).
+   first; how is being debated (DESIGN Q20). The taught models' unseen test will be AgentDojo's recorded
+   agent runs, scored once (DESIGN Q21).
 3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
 4. **Settle the Q17 carry-overs** (the review's walk-through is complete), including stages 5 to
