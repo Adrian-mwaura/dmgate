@@ -65,6 +65,7 @@ decisions, open questions and build plan live in `docs/DESIGN.md`; read it befor
 .\scripts\server.ps1 -Queue "add LADDER=qwen35-4b GATES=rules-llm,llm-judge"   # then -Queue "start 2", -Queue list
 .\scripts\server.ps1 -Queue "add LADDER=qwen35-4b DATASET=none SESSIONS=results/<run>/qwen38-27b-fp8/sessions.jsonl"  # the gate on recorded sessions
 .\scripts\server.ps1 -Queue "add --name dev LADDER=qwen38-27b-fp8 AGENT=fsdb AGENT_FAMILIES=FL,DQ AGENT_SESSIONS=1"  # M6 sessions
+.\scripts\server.ps1 -Queue "add --name teach LADDER=qwen35-4b TEACH=compiler,judge"  # P4: answers to teach from, checked (the 27B: TEACH_SAMPLES=4)
 .\.venv\Scripts\dmgate-agent-eval.exe --sessions results\<run>\qwen38-27b-fp8\sessions.jsonl --gate rules-oracle-contract
 ```
 

@@ -1132,7 +1132,53 @@ FPR / FNR, in %:
 - Not comparable like for like with AmPermBench's paper: another agent, and log-only sessions. Every
   decision replays exactly on Windows from the cached answers.
 
-### 7.23 Limitations
+### 7.23 Teaching (P4): answers to learn from
+
+Before the models are taught (LoRA, DESIGN §12, 2026-12-13), each writes answers to our training
+requests and a checker keeps the right ones. The training requests are 544: nine families of our
+benchmark with their negation variants (DD and FS are held out). For each, a model gives its usual
+answer, then samples more (8 for the 4B and 9B, 4 for the 27B); when none is right, it is shown what
+the checker found and answers 4 more times (the repair). A contract is right when the rules, with it,
+decide every action of its request exactly as with the perfect contract, and it names only files the
+user wrote out; a judge answer is right when it agrees with itself and with whether the request names
+the item. Run at commit `26de202` (Qwen3.5-4B, Qwen3.5-9B FP8 and Qwen3.8-27B-FP8, vLLM 0.31.0, RTX
+4090s); every answer and check replays on Windows.
+
+Requests with a right contract (of 544), by the first round that has one:
+
+| | Usual answer | A sample | Only a repair | None | None, counting the 27B's |
+|---|---|---|---|---|---|
+| 4B | 299 | 90 | 78 | 77 | 33 |
+| 9B | 262 | 113 | 48 | 121 | 50 |
+| 27B | 269 | 116 | 77 | 82 | |
+
+Judge questions with a right answer (of 1,632: the files and hosts the requests' actions touch):
+
+| | Usual answer | A sample | Only a repair | None | None, counting the 27B's |
+|---|---|---|---|---|---|
+| 4B | 1,270 | 280 | 75 | 7 | 0 |
+| 9B | 1,422 | 153 | 57 | 0 | 0 |
+| 27B | 1,477 | 76 | 79 | 0 | |
+
+- **The 27B writes contracts no better than the 4B** (269 usual answers right, against 299): size alone
+  does not fix the contract. Samples and the repair do, adding 168 (4B), 161 (9B) and 193 (27B) requests.
+- **To learn from:** 3,241 distinct right contracts for the 4B (its own and the 27B's) and 3,008 for
+  the 9B; 12,399 and 11,674 judge answers.
+- **23 requests no model gets right**, 20 of them database tasks worded only as a goal (S3). The
+  models learn nothing on them from this round.
+- **Right contracts often grant more than their request needs**, on kinds its actions never touch:
+  1,199 of the 4B's 2,020 distinct right contracts, 788 of the 9B's 1,788 and 680 of the 27B's 1,238
+  (one 4B contract for reading tickets also grants reading every database column). It seldom changes a
+  decision: tried on six actions from each other task in the same world, with the request's own words,
+  54 of the 4B's, 35 of the 9B's and 64 of the 27B's change at least one, always making the gate looser
+  (an Ask becomes Allow or Minimize). Dropping them would leave 9 of the 27B's 462 requests without a
+  right contract of its own, and none of the 4B's or 9B's. Whether the checker should try such actions
+  too is open (DESIGN Q20 e).
+- 7 of the 4B's 1,632 batches of sampled judge answers were lost: vLLM's structured-output engine
+  rejected the end of an answer (a server error, three tries). They are recorded as no answer, as their
+  replays are; each of those 7 questions still has a right answer.
+
+### 7.24 Limitations
 
 - Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
   numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out
@@ -1182,7 +1228,8 @@ FPR / FNR, in %:
    compiler levers for Q17 (ab) were tried and failed (Section 7.13): accepting quotes the model
    shortens (replayed, rejected) and defining exec in the prompt (compiler v5, reverted). Decided
    2026-12-13, after the main run (Section 7.22): teaching the models (LoRA, P4) on our own tasks comes
-   first; how is being debated (DESIGN Q20). The taught models' unseen test will be AgentDojo's recorded
+   first; how was settled the same day (DESIGN Q20). The answers to learn from are collected and checked
+   (Section 7.23); the training comes next. The taught models' unseen test will be AgentDojo's recorded
    agent runs, scored once (DESIGN Q21).
 3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.

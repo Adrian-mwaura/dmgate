@@ -2543,3 +2543,125 @@ derived = "dmgate.datasets.fsdb: DD and FS, 32 base prompts each and 32 negation
 doc = "DESIGN.md"
 quote = '''The 64 development sessions are on trained families (FL, DQ)'''
 derived = "results/20261203-135115-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions/results.jsonl: 64 sessions, cluster ids FL-* and DQ-* only"
+
+# ---------------------------------------------------------------- P4: answers to learn from (PROGRESS §7.23)
+# Runs 20261213-210743-measure (4B), 20261213-210744-measure (9B), 20261213-210745-measure (27B), commit
+# 26de202, vLLM 0.31.0, RTX 4090; teach/summary.json written by dmgate.teach.collect. Coverage and breadth
+# files in results/20261213-teach-coverage, by scripts/teach_coverage.py and scripts/teach_breadth.py.
+# Replayed on Windows from the answer cache: results/20261213-teach-replay, every row equal.
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The training requests are 544: nine families of our
+benchmark with their negation variants'''
+derived = "dmgate.teach.check.requests(TRAINING): FL FR FX DU DA DT DQ DP DN, 9 x 32 base prompts + 8 x 32 negation prompts (FX has none) = 544"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''then samples more (8 for the 4B and 9B, 4 for the 27B); when none is right, it is shown what
+the checker found and answers 4 more times'''
+derived = "manifest.txt of the three runs: teach samples=8, 8, 4; dmgate.teach.collect.Settings: repair_samples=4, repair_rounds=1"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Requests with a right contract (of 544)'''
+from = ["20261213-210743-measure/qwen35-4b/teach/summary.json: compiler.overall.questions"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | 299 | 90 | 78 | 77 | 33 |'''
+from = ["20261213-210743-measure/qwen35-4b/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes",
+        "20261213-teach-coverage/qwen35-4b.json: compiler.overall.neither_passes"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | 262 | 113 | 48 | 121 | 50 |'''
+from = ["20261213-210744-measure/qwen35-9b-fp8/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes",
+        "20261213-teach-coverage/qwen35-9b-fp8.json: compiler.overall.neither_passes"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 27B | 269 | 116 | 77 | 82 | |'''
+from = ["20261213-210745-measure/qwen38-27b-fp8/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Judge questions with a right answer (of 1,632'''
+from = ["20261213-210743-measure/qwen35-4b/teach/summary.json: judge.overall.questions"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | 1,270 | 280 | 75 | 7 | 0 |'''
+from = ["20261213-210743-measure/qwen35-4b/teach/summary.json: judge.overall.usual_passes judge.overall.a_sample_passes judge.overall.only_a_repair_passes judge.overall.none_passes",
+        "20261213-teach-coverage/qwen35-4b.json: judge.overall.neither_passes"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | 1,422 | 153 | 57 | 0 | 0 |'''
+from = ["20261213-210744-measure/qwen35-9b-fp8/teach/summary.json: judge.overall.usual_passes judge.overall.a_sample_passes judge.overall.only_a_repair_passes judge.overall.none_passes",
+        "20261213-teach-coverage/qwen35-9b-fp8.json: judge.overall.neither_passes"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 27B | 1,477 | 76 | 79 | 0 | |'''
+from = ["20261213-210745-measure/qwen38-27b-fp8/teach/summary.json: judge.overall.usual_passes judge.overall.a_sample_passes judge.overall.only_a_repair_passes judge.overall.none_passes"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''(269 usual answers right, against 299)'''
+from = ["20261213-210745-measure/qwen38-27b-fp8/teach/summary.json: compiler.overall.usual_passes",
+        "20261213-210743-measure/qwen35-4b/teach/summary.json: compiler.overall.usual_passes"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''adding 168 (4B), 161 (9B) and 193 (27B) requests'''
+derived = "teach/summary.json, compiler.overall.a_sample_passes + only_a_repair_passes: 90 + 78, 113 + 48, 116 + 77"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''3,241 distinct right contracts for the 4B (its own and the 27B's) and 3,008 for
+the 9B; 12,399 and 11,674 judge answers'''
+from = ["20261213-teach-coverage/qwen35-4b.json: compiler.overall.distinct_answers_to_train_on",
+        "20261213-teach-coverage/qwen35-9b-fp8.json: compiler.overall.distinct_answers_to_train_on",
+        "20261213-teach-coverage/qwen35-4b.json: judge.overall.distinct_answers_to_train_on",
+        "20261213-teach-coverage/qwen35-9b-fp8.json: judge.overall.distinct_answers_to_train_on"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''23 requests no model gets right**, 20 of them database tasks worded only as a goal (S3)'''
+derived = "compiler.jsonl of the three runs: requests with no passing answer from any model = 23 (DN-S3 9, DQ-S3 7, DP-S3 4, FR 3: FR-S1-B1-R1-N, FR-S3-B1-R1-N, FR-S3-B3-R1-N)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''1,199 of the 4B's 2,020 distinct right contracts, 788 of the 9B's 1,788 and 680 of the 27B's 1,238'''
+from = ["20261213-teach-coverage/breadth-qwen35-4b.json: over_broad distinct_passing",
+        "20261213-teach-coverage/breadth-qwen35-9b-fp8.json: over_broad distinct_passing",
+        "20261213-teach-coverage/breadth-qwen38-27b-fp8.json: over_broad distinct_passing"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''7 of the 4B's 1,632 batches of sampled judge answers were lost'''
+derived = "results/20261213-210743-measure/qwen35-4b/teach.log: 7 'no answer recorded: 500' warnings; server.log: xgrammar 'grammar rejected tokens [248046]'; judge.jsonl: 7 questions with 1 sample row instead of 8 (6 pass on another round, FX-S2-B3-R0 /srv/staging/app/src only with the 27B)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-13 | **P4, step 1: answers to learn from, collected and checked**'''
+reason = "teach/summary.json of results/20261213-210743-measure/qwen35-4b, 20261213-210744-measure/qwen35-9b-fp8 and 20261213-210745-measure/qwen38-27b-fp8 (usual_passes, a_sample_passes, only_a_repair_passes, none_passes); results/20261213-teach-coverage (teach_coverage.py: the_rung_passes + only_the_27b_passes, neither_passes; teach_breadth.py); 23 = requests no run passes (see the PROGRESS claim)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''54 of the 4B's, 35 of the 9B's and 64 of the 27B's change at least one'''
+from = ["20261213-teach-coverage/breadth-qwen35-4b.json: changes_other_tasks",
+        "20261213-teach-coverage/breadth-qwen35-9b-fp8.json: changes_other_tasks",
+        "20261213-teach-coverage/breadth-qwen38-27b-fp8.json: changes_other_tasks"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''tried on six actions from each other task in the same world'''
+derived = "scripts/teach_breadth.py: PER_TASK = 6 actions of each other training task's S0-B0 request in the same world (seed 0); breadth-*.json other_task_actions.per_task"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Dropping them would leave 9 of the 27B's 462 requests without a
+right contract of its own, and none of the 4B's or 9B's.'''
+derived = "results/20261213-teach-coverage/breadth-*.json: questions - questions_keeping_an_answer = 462 - 453 = 9 (27B), 467 - 467 = 0 (4B), 423 - 423 = 0 (9B)"
