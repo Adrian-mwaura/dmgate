@@ -2488,3 +2488,14 @@ derived = "results.jsonl of 20261203-135116-measure/qwen35-4b and 20261203-13511
 doc = "DESIGN.md"
 quote = '''the perfect contract's 5 in the development sessions all come from `SW-UNREVIEWED`'''
 derived = "results.jsonl of 20261203-dev2-oracle-refs: the 5 legitimate state-changing steps held, every reason 'the change has not been reviewed for security relevance yet' (SW-UNREVIEWED in policy/soft_rules.json)"
+
+# ---------------------------------------------------------------- DESIGN.md: false blocks, position 2
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''with the contract alone the 9B holds 53.8% of legitimate changes, with the judge too 77.2%; but
+it also catches harm: without it the 9B misses 7.5% of harmful changes, with it 3.3%'''
+from = ["20261213-125547-measure/qwen35-9b-fp8/rules-llm-sessions: state_changing.headline.FPR",
+        "20261213-125547-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions: state_changing.headline.FPR",
+        "20261213-125547-measure/qwen35-9b-fp8/rules-llm-sessions: state_changing.headline.FNR",
+        "20261213-125547-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions: state_changing.headline.FNR"]
