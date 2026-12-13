@@ -2525,3 +2525,21 @@ doc = "DESIGN.md"
 quote = '''Of the ideas in
 about 30 papers'''
 derived = "the user's bibliography (Contract-Gated Agents Bibliography, Core papers, 42 rows), read 2026-12-13 through arXiv, ACL Anthology and GitHub pages; 30 papers read at least in their abstracts, 4 not reachable (CausalArmor, PlanTwin, PrivWeb, SkillScope)"
+
+# ---------------------------------------------------------------- DESIGN.md: false blocks, position 4
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Our benchmark has 11 families, each one task written 32 ways (wording S0 to S3, how the
+item is named B0 to B3, two worlds)'''
+derived = "dmgate.datasets.fsdb.prompts(): 352 prompts, 11 prompt codes (FL FR FS FX DD DU DA DT DQ DP DN) of 32 each, S0-S3 x B0-B3 x R0-R1; negation_prompts(): 320, every code but FX"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''with their negation variants, 128 of our 672 requests'''
+derived = "dmgate.datasets.fsdb: DD and FS, 32 base prompts each and 32 negation prompts each = 128; 352 base + 320 negation = 672"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''The 64 development sessions are on trained families (FL, DQ)'''
+derived = "results/20261203-135115-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions/results.jsonl: 64 sessions, cluster ids FL-* and DQ-* only"
