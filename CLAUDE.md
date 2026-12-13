@@ -31,7 +31,8 @@ decisions, open questions and build plan live in `docs/DESIGN.md`; read it befor
 ## Rules for code
 
 - Gates receive a `GateInput` only, never an `ActionRecord`: labels must not leak into decisions.
-  The same holds for `oracle_contract` (built from ground truth): tests and teaching only.
+  The same holds for `oracle_contract` (built from ground truth): tests, teaching, and checking
+  training answers offline (DESIGN §12, 2026-12-13); never an input to a gate.
 - The rules read only schema facts (`dmgate.facts.schema`); every fact is always present, and
   `unknown` is a value, not a missing key.
 - Invariants (`policy/rego/invariants.rego`) are admin-owned. Behavior changes go in the soft table
