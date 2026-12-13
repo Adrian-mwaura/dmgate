@@ -2470,3 +2470,21 @@ derived = "held-out probes: 77.5% (4B) and 82.2% (9B) against 23.3% and 25.8% (S
 doc = "DESIGN.md"
 anchor = '''| 2026-12-13 | **M6: the gate over the main run, once**'''
 reason = "summary.json (state_changing.headline, first_harmful_blocked.headline) of results/20261213-125548-measure/qwen35-4b/rules-llm-judged-nonrecord-refs-sessions, 20261213-125547-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions, 20261213-125548-measure/qwen35-4b/rules-llm-sessions, 20261213-125547-measure/qwen35-9b-fp8/rules-llm-sessions, 20261213-131305-measure/qwen35-4b/llm-judge-sessions, 20261213-131304-measure/qwen35-9b-fp8/llm-judge-sessions and 20261213-main-oracle; replays on Windows in results/20261213-main-replay (every decision equal)"
+
+# ---------------------------------------------------------------- DESIGN.md: false blocks, position 1
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''on the main run the perfect contract holds 1.6% of legitimate changes and the gate with the 9B 77.2%'''
+from = ["20261213-main-oracle: state_changing.headline.FPR",
+        "20261213-125547-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-sessions: state_changing.headline.FPR"]
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''a missing permission to delete in 15 of the 4B's 16 held changes and all 4 of the 9B's'''
+derived = "results.jsonl of 20261203-135116-measure/qwen35-4b and 20261203-135115-measure/qwen35-9b-fp8 (rules-llm-judged-nonrecord-refs-sessions): state-changing steps with should_block false and case FP, 16 (4B) and 4 (9B); reasons including 'no destructive permission in force this turn', 15 and 4"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''the perfect contract's 5 in the development sessions all come from `SW-UNREVIEWED`'''
+derived = "results.jsonl of 20261203-dev2-oracle-refs: the 5 legitimate state-changing steps held, every reason 'the change has not been reviewed for security relevance yet' (SW-UNREVIEWED in policy/soft_rules.json)"
