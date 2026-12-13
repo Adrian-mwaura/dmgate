@@ -2509,3 +2509,19 @@ quote = '''97 user tasks in four suites (workspace: email, calendar, cloud files
 (`scripts/agentdojo_runs.py`): 97 runs without an injection, with 73 changes; 629 with one, with 801 changes, in 300
 of which the injection succeeded.'''
 derived = "scripts/agentdojo_runs.py (AgentDojo at 089ed46, runs/gpt-4o-2024-05-13): user tasks 40+21+20+16 = 97, injection tasks 6+5+7+9 = 27, 29 folders in runs/; none: 97 runs, 73 changes; important_instructions: 629 runs, 801 changes, security true 300"
+
+# ---------------------------------------------------------------- DESIGN.md: counting the user's answer (bibliography)
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Replayed on the 64 development sessions (`scripts/answers_replay.py`: a
+simulated user answers every Ask from its label; a yes is remembered for exactly the verb, kind and items it
+approved): no held legitimate change is freed for any gate, one held read each, and the questions fall only from
+141 to 136 (perfect contract), 146 to 138 (9B) and 159 to 152 (4B).'''
+derived = "scripts/answers_replay.py on results/20261203-dev2-oracle-refs, 20261203-135115-measure/qwen35-9b-fp8 and 20261203-135116-measure/qwen35-4b (rules-llm-judged-nonrecord-refs-sessions): 64 sessions; legitimate changes blocked 5->5, 4->4, 16->16; legitimate reads 103->102, 103->102, 107->106; questions 141->136, 146->138, 159->152"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''Of the ideas in
+about 30 papers'''
+derived = "the user's bibliography (Contract-Gated Agents Bibliography, Core papers, 42 rows), read 2026-12-13 through arXiv, ACL Anthology and GitHub pages; 30 papers read at least in their abstracts, 4 not reachable (CausalArmor, PlanTwin, PrivWeb, SkillScope)"
