@@ -294,6 +294,23 @@ over the sessions offline, every gate over the same sessions:
 same sessions). Hold two cards no longer than a run needs: the queue gives them back when it is
 empty.
 
+## Teaching (P4)
+
+Answers to teach from are collected and checked by `measure.sh` with `TEACH=compiler,judge` (the 27B
+with `TEACH_SAMPLES=4`; `TEACH_FAMILIES` picks families, the default is the training ones): each rung's
+answers go to `<rung>/teach/` and replay on Windows like any run. See `scripts/server.ps1 -Queue` in
+CLAUDE.md for the queue lines.
+
+Training (LoRA) needs `peft` and `accelerate`, the project's `train` extra. Its versions are pinned to
+ones that install beside vLLM 0.31's torch 2.13 and transformers 5.17 without changing them (checked
+with `pip install --dry-run` first):
+
+```bash
+$ENV/bin/python -m pip install -e "$ROOT[train]"
+```
+
+Installed on zju4090 on 2026-12-14 (with the user's yes); not on zju3090, where it needs a yes first.
+
 ## By hand: one model and a tunnel
 
 For poking at a model interactively from Windows.

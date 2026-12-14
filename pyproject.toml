@@ -15,6 +15,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.2"]
+# LoRA training (P4), on the GPU servers only: pinned beside vLLM 0.31's torch and transformers (docs/DEPLOY.md)
+train = ["peft==0.22.0", "accelerate==1.16.0"]
 
 [project.scripts]
 dmgate-eval = "dmgate.harness:main"
