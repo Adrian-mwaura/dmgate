@@ -323,14 +323,28 @@ Then `measure.sh` trains (no model server; the taught model is saved beside the 
 measures the taught models like any rung:
 
 ```bash
-LADDER=qwen35-4b TRAIN=t1 TRAIN_DATA=results/20261214-train-data bash scripts/measure.sh
-LADDER=qwen35-9b-fp8 TRAIN=t1 TRAIN_CARDS=2 TRAIN_DATA=results/20261214-train-data bash scripts/measure.sh
+LADDER=qwen35-4b TRAIN=t1 TRAIN_CARDS=2 TRAIN_DATA=results/20261214-train-data bash scripts/measure.sh
+LADDER=qwen35-9b-fp8 TRAIN=t1 TRAIN_CARDS=4 TRAIN_DATA=results/20261214-train-data bash scripts/measure.sh
 LADDER="qwen35-4b qwen35-9b-fp8" TAUGHT=t1 DATASET=fsdb-held-out bash scripts/measure.sh
 ```
 
 `TRAIN_ARGS=--epochs,3,--lr,2e-4` passes more of `dmgate.teach.train`'s flags (commas between words:
 the queue takes no spaces). The taught model is served under its own name (`Qwen/Qwen3.5-4B-dmgate-t1`),
 so its answers have a cache of their own and replay on Windows like any other.
+
+`TRAIN_CARDS` is 1, 2, 4 or 8 (the 16 examples of a step split evenly): `torchrun` starts one process
+per card, each holding the whole language model (the vision tower stays in host memory) and a share of
+the examples. On RTX 3090s (2026-12-14) the 4B peaked at 11.4 GiB a card and the 9B at 20.9 GiB on
+its longest examples. A step of 16 took about 32 s for the 4B on two cards and 20 s for the 9B on
+four. If training ends but the merge fails, merge the saved adapter alone:
+
+```bash
+$ENV/bin/python -m dmgate.teach.train --merge-only --base $MODELS/Qwen3.5-4B \
+    --adapter $MODELS/Qwen3.5-4B-dmgate-t1-adapter --merged $MODELS/Qwen3.5-4B-dmgate-t1
+```
+
+Testing a taught model by hand with `vllm serve` on a 3090: source `scripts/server_env.sh` first
+(it turns off the FlashInfer sampler, whose kernel would need `nvcc`; `measure.sh` does this itself).
 
 ## By hand: one model and a tunnel
 
