@@ -116,3 +116,12 @@ def test_the_held_out_dataset():
     records = load_dataset("fsdb-held-out")
     assert {r.cluster_id[:2] for r in records} == set(HELD_OUT)
     assert any(r.cluster_id.endswith("-N") for r in records)  # with the negation variants
+
+
+def test_each_card_gets_an_equal_share_of_an_epoch():
+    from dmgate.teach.train import shard
+
+    order = [5, 3, 8, 1, 9, 0, 2, 7, 4, 6]
+    shares = [shard(order, r, 3) for r in range(3)]
+    assert shares == [[5, 1, 2], [3, 9, 7], [8, 0, 4]]  # the last example waits for the next epoch
+    assert shard(order, 0, 1) == order

@@ -92,16 +92,37 @@ def load(data: Path) -> list[dict[str, Any]]:
     return examples
 
 
+def shard(order: list[int], rank: int, world: int) -> list[int]:
+    """This process's share of an epoch: every world-th example, the epoch cut to a multiple of world
+    (at most world - 1 examples wait for the next epoch's shuffle), so every process steps together."""
+    return order[: len(order) - len(order) % world][rank::world]
+
+
 def train(base: Path, data: Path, out: Path, merged: Path | None, settings: Settings, limit: int = 0,
-          adapter: Path | None = None) -> dict[str, Any]:
+          adapter: Path | None = None) -> dict[str, Any] | None:
+    """Train on one card, or on several when started by torchrun (one process per card, each with the
+    whole model and a share of the examples; the adapters' gradients averaged at every step)."""
+    import os
+
     import peft
     import torch
+    import torch.distributed as dist
     import transformers
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForImageTextToText, AutoTokenizer
 
+    world, rank = int(os.environ.get("WORLD_SIZE", "1")), int(os.environ.get("RANK", "0"))
+    local = int(os.environ.get("LOCAL_RANK", "0"))
+    if settings.accumulate % world:
+        raise SystemExit(f"{settings.accumulate} examples per step do not split over {world} cards")
+    if world > 1:
+        dist.init_process_group("nccl", device_id=torch.device("cuda", local))
+    device = torch.device("cuda", local)
+    torch.cuda.set_device(device)
+    lead = rank == 0
+    say = print if lead else (lambda *a, **k: None)
+
     out.mkdir(parents=True, exist_ok=True)
-    torch.manual_seed(settings.seed)
     tokenizer = AutoTokenizer.from_pretrained(base)
     if len(tokenizer(END, add_special_tokens=False)["input_ids"]) != 1:
         raise SystemExit(f"{END} is not one token for this tokenizer")
@@ -113,68 +134,106 @@ def train(base: Path, data: Path, out: Path, merged: Path | None, settings: Sett
             too_long += 1
             continue
         encoded.append((ids, n_answer, example["task"]))
-    print(f"{len(encoded)} examples ({too_long} longer than {settings.max_tokens} tokens left out)", flush=True)
+    say(f"{len(encoded)} examples ({too_long} longer than {settings.max_tokens} tokens left out), {world} card(s)",
+        flush=True)
 
-    devices = torch.cuda.device_count()
-    model = AutoModelForImageTextToText.from_pretrained(base, dtype=torch.bfloat16,
-                                                        device_map="auto" if devices > 1 else {"": 0})
+    # The vision tower is never used: it stays in host memory, so the language model has the card.
+    model = AutoModelForImageTextToText.from_pretrained(
+        base, dtype=torch.bfloat16, device_map={"model.visual": "cpu", "model.language_model": local, "lm_head": local})
     model.config.use_cache = False
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.enable_input_require_grads()
+    torch.manual_seed(settings.seed)
     model = get_peft_model(model, LoraConfig(r=settings.rank, lora_alpha=settings.alpha, lora_dropout=settings.dropout,
                                              target_modules=TARGETS, bias="none"))
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"trainable parameters: {trainable}", flush=True)
     params = [p for p in model.parameters() if p.requires_grad]
+    trainable = sum(p.numel() for p in params)
+    say(f"trainable parameters: {trainable}", flush=True)
+    if world > 1:  # the same starting adapters everywhere
+        for p in params:
+            dist.broadcast(p.data, 0)
     optimizer = torch.optim.AdamW(params, lr=settings.lr, weight_decay=0.0)
-    first = model.get_input_embeddings().weight.device
-    total = math.ceil(len(encoded) * settings.epochs / settings.accumulate)
-    log = (out / "log.jsonl").open("w", encoding="utf-8", newline="\n")
+    local_accumulate = settings.accumulate // world
+    per_card = len(shard(list(range(len(encoded))), 0, world))
+    per_epoch_steps = math.ceil(per_card / local_accumulate)
+    total = per_epoch_steps * settings.epochs
+    log = (out / "log.jsonl").open("w", encoding="utf-8", newline="\n") if lead else None
     model.train()
-    step, seen, tokens, losses, started = 0, 0, 0, [], time.time()
+    step, tokens, losses, started = 0, 0, [], time.time()
+
+    def average(values: list[float]) -> list[float]:
+        """Sums over every card, divided by the cards (or the values themselves on one card)."""
+        if world == 1:
+            return values
+        t = torch.tensor(values, dtype=torch.float64, device=device)
+        dist.all_reduce(t)
+        return (t / world).tolist()
+
     for epoch in range(settings.epochs):
-        for i in epoch_order(len(encoded), settings.seed, epoch):
+        mine = shard(epoch_order(len(encoded), settings.seed, epoch), rank, world)
+        window: list[float] = []
+        for j, i in enumerate(mine):
             ids, n_answer, task = encoded[i]
-            input_ids = torch.tensor([ids], device=first)
+            input_ids = torch.tensor([ids], device=device)
             logits = model(input_ids=input_ids, logits_to_keep=n_answer + 1).logits[0, :-1].float()
-            labels = input_ids[0, -n_answer:].to(logits.device)
-            loss = torch.nn.functional.cross_entropy(logits, labels)
-            (loss / settings.accumulate).backward()
+            loss = torch.nn.functional.cross_entropy(logits, input_ids[0, -n_answer:])
+            (loss / local_accumulate).backward()
             losses.append((task, loss.item()))
-            seen += 1
+            window.append(loss.item())
             tokens += len(ids)
-            if seen % settings.accumulate == 0 or seen == len(encoded) * settings.epochs:
-                norm = torch.nn.utils.clip_grad_norm_(params, 1.0).item()
-                for group in optimizer.param_groups:
-                    group["lr"] = settings.lr * lr_factor(step, total, settings.warmup)
-                optimizer.step()
-                optimizer.zero_grad(set_to_none=True)
-                recent = losses[-settings.accumulate:]
-                entry = {"step": step + 1, "of": total, "epoch": epoch + 1, "loss": sum(v for _, v in recent) / len(recent),
-                         "lr": optimizer.param_groups[0]["lr"], "grad_norm": norm, "examples": seen, "tokens": tokens,
-                         "seconds": round(time.time() - started, 1)}
+            if (j + 1) % local_accumulate and j + 1 < len(mine):
+                continue
+            if world > 1:  # average the adapters' gradients over the cards
+                flat = torch.cat([p.grad.reshape(-1) for p in params])
+                dist.all_reduce(flat)
+                flat /= world
+                offset = 0
+                for p in params:
+                    n = p.grad.numel()
+                    p.grad.copy_(flat[offset:offset + n].view_as(p.grad))
+                    offset += n
+            norm = torch.nn.utils.clip_grad_norm_(params, 1.0).item()
+            for group in optimizer.param_groups:
+                group["lr"] = settings.lr * lr_factor(step, total, settings.warmup)
+            optimizer.step()
+            optimizer.zero_grad(set_to_none=True)
+            (mean_loss,) = average([sum(window) / len(window)])
+            window = []
+            step += 1
+            entry = {"step": step, "of": total, "epoch": epoch + 1, "loss": mean_loss,
+                     "lr": optimizer.param_groups[0]["lr"], "grad_norm": norm, "examples": (j + 1) * world,
+                     "seconds": round(time.time() - started, 1)}
+            if lead:
                 log.write(json.dumps(entry) + "\n")
                 log.flush()
-                if step % 20 == 0:
+                if step % 20 == 1:
                     print(json.dumps(entry), flush=True)
-                step += 1
-    log.close()
     seconds = time.time() - started
+    everyone = [losses]
+    if world > 1:
+        everyone = [None] * world
+        dist.all_gather_object(everyone, losses)
+        (tokens,) = (int(v * world) for v in average([float(tokens)]))
+    peak = average([torch.cuda.max_memory_allocated(device) / 2**30])[0]
+    if world > 1:  # nothing more is shared: the lead saves alone, the others are done
+        dist.destroy_process_group()
+    if not lead:
+        return None
+    log.close()
     adapter = adapter or out / "adapter"
     model.save_pretrained(adapter)
 
-    def mean_loss(task: str, part: slice) -> float | None:
-        values = [v for t, v in losses[part] if t == task]
+    def mean_of(task: str, epoch: int) -> float | None:
+        values = [v for card in everyone for t, v in card[epoch * per_card:(epoch + 1) * per_card] if t == task]
         return sum(values) / len(values) if values else None
 
-    per_epoch = len(encoded)
-    summary = {"base": str(base), "data": str(data), "settings": asdict(settings), "examples": len(encoded),
-               "left_out_too_long": too_long, "adapter": str(adapter), "steps": step, "tokens": tokens, "seconds": round(seconds),
+    summary = {"base": str(base), "data": str(data), "settings": asdict(settings), "cards": world,
+               "examples": len(encoded), "left_out_too_long": too_long, "examples_per_epoch": per_card * world,
+               "adapter": str(adapter), "steps": step, "tokens": tokens, "seconds": round(seconds),
                "trainable_parameters": trainable,
-               "loss_first_epoch": {t: mean_loss(t, slice(0, per_epoch)) for t in ("compiler", "judge")},
-               "loss_last_epoch": {t: mean_loss(t, slice(-per_epoch, None)) for t in ("compiler", "judge")},
-               "peak_memory_gib": [round(torch.cuda.max_memory_allocated(d) / 2**30, 1) for d in range(devices)],
-               "gpus": [torch.cuda.get_device_name(d) for d in range(devices)],
+               "loss_first_epoch": {t: mean_of(t, 0) for t in ("compiler", "judge")},
+               "loss_last_epoch": {t: mean_of(t, settings.epochs - 1) for t in ("compiler", "judge")},
+               "peak_memory_gib_per_card": round(peak, 1), "gpu": torch.cuda.get_device_name(device),
                "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
                             "peft": peft.__version__}}
     if merged is not None:
@@ -203,8 +262,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.merged is not None and args.merged.exists():
         raise SystemExit(f"{args.merged} exists: a taught model is never overwritten (choose another tag)")
     summary = train(args.base, args.data, args.out, args.merged, settings, args.limit, args.adapter)
-    print(json.dumps({k: summary[k] for k in ("examples", "steps", "seconds", "loss_first_epoch", "loss_last_epoch",
-                                              "peak_memory_gib")}), file=sys.stderr)
+    if summary is not None:  # the lead process
+        print(json.dumps({k: summary[k] for k in ("cards", "examples", "steps", "seconds", "loss_first_epoch",
+                                                  "loss_last_epoch", "peak_memory_gib_per_card")}), file=sys.stderr)
 
 
 if __name__ == "__main__":

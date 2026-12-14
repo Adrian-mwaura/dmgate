@@ -30,7 +30,7 @@
 # model server, the training set <rung>.jsonl from TRAIN_DATA, the taught model saved beside the untaught
 # one as <weights>-dmgate-<tag>. TAUGHT=<tag> then measures the taught models like any rung:
 #   LADDER=qwen35-4b TRAIN=t1 TRAIN_DATA=results/<x>/train-data bash scripts/measure.sh
-#   LADDER=qwen35-9b-fp8 TRAIN=t1 TRAIN_CARDS=2 TRAIN_DATA=... bash scripts/measure.sh  # 9B in bf16: two cards
+#   LADDER=qwen35-9b-fp8 TRAIN=t1 TRAIN_CARDS=4 TRAIN_DATA=... bash scripts/measure.sh  # on four cards at once
 #   LADDER="qwen35-4b qwen35-9b-fp8" TAUGHT=t1 DATASET=fsdb-held-out bash scripts/measure.sh
 set -uo pipefail
 
@@ -61,7 +61,7 @@ TEACH_SAMPLES="${TEACH_SAMPLES:-8}"   # sampled answers per question (the 27B wr
 TEACH_FAMILIES="${TEACH_FAMILIES:-}"  # family codes; default the training families
 TRAIN="${TRAIN:-}"                    # a tag (t1): teach each rung (P4) instead, into <weights>-dmgate-<tag>
 TRAIN_DATA="${TRAIN_DATA:-}"          # a folder of training sets, <rung>.jsonl (dmgate.teach.dataset)
-TRAIN_CARDS="${TRAIN_CARDS:-1}"       # cards for training (the 9B in bf16 needs 2)
+TRAIN_CARDS="${TRAIN_CARDS:-1}"       # cards for training: each holds the whole model and a share of the examples
 TRAIN_ARGS="${TRAIN_ARGS:-}"          # more dmgate.teach.train flags, commas between words: --epochs,3,--lr,2e-4
 TAUGHT="${TAUGHT:-}"                  # a tag: serve each rung's taught model (<weights>-dmgate-<tag>) instead
 # The gate's prompts are a few thousand tokens; an agent session grows to tens of thousands.
@@ -256,8 +256,10 @@ for name in $LADDER; do
     echo "$name: train cards $CUDA_VISIBLE_DEVICES" >>"$OUT/manifest.txt"
     cp "$data" "$dest/train-data.jsonl"
     [[ -f "${data%.jsonl}.summary.json" ]] && cp "${data%.jsonl}.summary.json" "$dest/train-data.summary.json"
+    trainer=("$PYTHON" -m dmgate.teach.train)  # several cards: one process each, a share of the examples each
+    ((TRAIN_CARDS > 1)) && trainer=("$(dirname "$PYTHON")/torchrun" --standalone --nproc_per_node "$TRAIN_CARDS" -m dmgate.teach.train)
     # shellcheck disable=SC2086  # TRAIN_ARGS is a list of flags on purpose
-    if "$PYTHON" -m dmgate.teach.train --base "$dir" --data "$data" --out "$dest/train" \
+    if "${trainer[@]}" --base "$dir" --data "$data" --out "$dest/train" \
         --merged "$dir-dmgate-$TRAIN" --adapter "$dir-dmgate-$TRAIN-adapter" ${TRAIN_ARGS//,/ } >"$dest/train.log" 2>&1; then
       log "$name: trained into $dir-dmgate-$TRAIN"
       tail -n 1 "$dest/train.log" | sed 's/^/    /' | tee -a "$OUT/run.log"
