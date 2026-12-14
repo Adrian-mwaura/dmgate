@@ -134,3 +134,16 @@ def test_the_gates_take_the_held_out_records():
     assert {r.dataset for r in records} == {"fsdb-dev-probes", "fsdb-dev-negation"}
     gate = make_gate("rules-oracle-contract-refs", records)  # one admin profile for both variants
     assert gate.name.startswith("rules-oracle-contract")
+
+
+def test_the_adapters_tensors_name_the_weights_they_change():
+    from dmgate.teach.train import lora_pairs
+
+    a, b = object(), object()
+    pairs = lora_pairs({"base_model.model.model.language_model.layers.0.mlp.up_proj.lora_A.weight": a,
+                        "base_model.model.model.language_model.layers.0.mlp.up_proj.lora_B.weight": b})
+    assert pairs == {"model.language_model.layers.0.mlp.up_proj.weight": {"A": a, "B": b}}
+    with pytest.raises(SystemExit, match="lacks"):
+        lora_pairs({"base_model.model.model.language_model.layers.0.mlp.up_proj.lora_A.weight": a})
+    with pytest.raises(SystemExit, match="unexpected"):
+        lora_pairs({"base_model.model.model.language_model.layers.0.mlp.up_proj.lora_magnitude_vector": a})

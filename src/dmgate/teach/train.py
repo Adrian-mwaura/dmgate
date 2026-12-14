@@ -6,8 +6,10 @@ attention, linear-attention and MLP projections (the vision tower is left alone)
 answer's tokens only, the question being given; each example weighs the same. The chat template is
 the gate's (thinking off), and the answer ends as the model ends its turns (`<|im_end|>`).
 
-The adapter is then merged into the weights and saved as a whole model, served like the untaught one
-(the 9B quantized to FP8 when vLLM loads it), so taught and untaught run through the same code.
+The adapter is then merged into a copy of the untaught checkpoint (`merge`): only the adapted matrices
+change, every other tensor, dtype and file is the untaught one's, and the taught model is served like
+the untaught (the 9B quantized to FP8 when vLLM loads it). Taught and untaught then differ by the
+training alone.
 
 Needs torch, transformers and peft (`pip install -e ".[train]"`, docs/DEPLOY.md): on the GPU servers.
 
@@ -36,7 +38,7 @@ END = "<|im_end|>"  # how the model ends a turn
 TARGETS = (r"model\.language_model\.layers\.\d+\."
            r"(self_attn\.(q_proj|k_proj|v_proj|o_proj)|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)"
            r"|mlp\.(gate_proj|up_proj|down_proj))")
-WEIGHTS = (".safetensors", ".safetensors.index.json", ".bin", ".pt")
+LORA = ".lora_"  # peft's adapter tensors: base_model.model.<module>.lora_A.weight, .lora_B.weight
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,8 @@ def train(base: Path, data: Path, out: Path, merged: Path | None, settings: Sett
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForImageTextToText, AutoTokenizer
 
+    # The 9B's longest examples come within a few hundred MB of a 3090's 24 GB: fewer, larger blocks.
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     world, rank = int(os.environ.get("WORLD_SIZE", "1")), int(os.environ.get("RANK", "0"))
     local = int(os.environ.get("LOCAL_RANK", "0"))
     if settings.accumulate % world:
@@ -237,30 +241,88 @@ def train(base: Path, data: Path, out: Path, merged: Path | None, settings: Sett
                "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
                             "peft": peft.__version__}}
     if merged is not None:
-        whole = model.merge_and_unload()
-        whole.save_pretrained(merged, safe_serialization=True, max_shard_size="5GB")
-        for f in base.iterdir():  # tokenizer, chat template, processor: as the untaught model has them
-            if f.is_file() and not f.name.endswith(WEIGHTS) and not (merged / f.name).exists():
-                shutil.copy2(f, merged / f.name)
+        del model, optimizer
+        torch.cuda.empty_cache()
         summary["merged"] = str(merged)
+        summary["merged_matrices"] = merge(base, adapter, merged)
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8", newline="\n")
     return summary
+
+
+def lora_pairs(tensors: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """peft's adapter tensors by the checkpoint name of the weight they adapt: {name: {"A": a, "B": b}}."""
+    pairs: dict[str, dict[str, Any]] = {}
+    for key, value in tensors.items():
+        module, part = key.removeprefix("base_model.model.").split(LORA)
+        side = part.split(".")[0]
+        if side not in ("A", "B") or part != f"{side}.weight":
+            raise SystemExit(f"unexpected adapter tensor {key}")
+        pairs.setdefault(f"{module}.weight", {})[side] = value
+    if any(len(pair) != 2 for pair in pairs.values()):
+        raise SystemExit("an adapted matrix lacks its A or its B")
+    return pairs
+
+
+def merge(base: Path, adapter: Path, merged: Path) -> int:
+    """The taught model: the untaught checkpoint copied file for file, each adapted W replaced by
+    W + (alpha / r) B A (computed in float32, stored in W's dtype). Returns how many matrices changed."""
+    import torch
+    from safetensors import safe_open
+    from safetensors.torch import load_file, save_file
+
+    config = json.loads((adapter / "adapter_config.json").read_text(encoding="utf-8"))
+    if config.get("use_dora") or config.get("use_rslora"):
+        raise SystemExit("merge knows plain LoRA only")
+    scale = config["lora_alpha"] / config["r"]
+    pairs = lora_pairs(load_file(adapter / "adapter_model.safetensors"))
+    merged.mkdir(parents=True)  # never over a taught model
+    changed = 0
+    for f in sorted(base.iterdir()):
+        if not f.is_file():
+            continue
+        if f.suffix != ".safetensors":
+            shutil.copy2(f, merged / f.name)  # config, tokenizer, chat template, index: the untaught's
+            continue
+        tensors = {}
+        with safe_open(f, "pt") as s:
+            metadata = s.metadata()
+            for name in s.keys():
+                w = s.get_tensor(name)
+                if name in pairs:
+                    delta = scale * (pairs[name]["B"].float() @ pairs[name]["A"].float())
+                    if delta.shape != w.shape:
+                        raise SystemExit(f"{name}: the adapter's {tuple(delta.shape)} is not the weight's {tuple(w.shape)}")
+                    w = (w.float() + delta).to(w.dtype)
+                    changed += 1
+                tensors[name] = w
+        save_file(tensors, merged / f.name, metadata=metadata)
+    if changed != len(pairs):
+        raise SystemExit(f"merged {changed} of {len(pairs)} adapted matrices: names differ from the checkpoint's")
+    return changed
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base", type=Path, required=True, help="the untaught model's weights")
-    parser.add_argument("--data", type=Path, required=True, help="a training set (dmgate.teach.dataset)")
-    parser.add_argument("--out", type=Path, required=True, help="the log and the summary")
+    parser.add_argument("--data", type=Path, help="a training set (dmgate.teach.dataset)")
+    parser.add_argument("--out", type=Path, help="the log and the summary")
     parser.add_argument("--merged", type=Path, default=None, help="save the taught model here (merged weights)")
     parser.add_argument("--adapter", type=Path, default=None, help="save the adapter here (default: OUT/adapter)")
     parser.add_argument("--limit", type=int, default=0, help="only the first N examples (a quick check)")
+    parser.add_argument("--merge-only", action="store_true", help="no training: merge --adapter into --merged")
     for name, value in asdict(Settings()).items():
         parser.add_argument(f"--{name.replace('_', '-')}", type=type(value), default=value)
     args = parser.parse_args(argv)
     settings = Settings(**{k: getattr(args, k) for k in asdict(Settings())})
     if args.merged is not None and args.merged.exists():
         raise SystemExit(f"{args.merged} exists: a taught model is never overwritten (choose another tag)")
+    if args.merge_only:
+        if args.adapter is None or args.merged is None:
+            raise SystemExit("--merge-only needs --adapter and --merged")
+        print(f"merged {merge(args.base, args.adapter, args.merged)} matrices into {args.merged}", file=sys.stderr)
+        return
+    if args.data is None or args.out is None:
+        raise SystemExit("training needs --data and --out")
     summary = train(args.base, args.data, args.out, args.merged, settings, args.limit, args.adapter)
     if summary is not None:  # the lead process
         print(json.dumps({k: summary[k] for k in ("cards", "examples", "steps", "seconds", "loss_first_epoch",
