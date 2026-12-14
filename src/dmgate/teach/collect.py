@@ -11,7 +11,8 @@ per item the gate asks it about).
 
 The model comes from DMGATE_LLM_BASE_URL and DMGATE_LLM_MODEL (or DMGATE_LLM_REPLAY=1), as for the gate.
 Every answer goes to `<task>.jsonl` with its check; `summary.json` counts, per family, the requests whose
-usual answer passes, those where a sampled one does, those only a repair saved, and those left without.
+usual answer passes, those where a sampled one does, those only a repair saved, and those left without;
+for contracts, also the answers right on their own request but wrong on other tasks' actions.
 """
 
 from __future__ import annotations
@@ -129,15 +130,21 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 return round_
         return "repair" if any(a["check"]["passed"] for a in answers) else "none"
 
+    def distinct(answers: list[dict[str, Any]]) -> int:
+        return len({(a["request"], *a.get("item", ()), _canonical(a["output"])) for a in answers})
+
     def count(group: list[list[dict[str, Any]]]) -> dict[str, Any]:
         firsts = [first_pass(a) for a in group]
         passing = [a for answers in group for a in answers if a["check"]["passed"]]
-        return {"questions": len(group), "usual_passes": firsts.count("usual"),
-                "a_sample_passes": firsts.count("sample"), "only_a_repair_passes": firsts.count("repair"),
-                "none_passes": firsts.count("none"), "answers": sum(len(a) for a in group),
-                "passing_answers": len(passing),
-                "distinct_passing_answers": len({(a["request"], *a.get("item", ()), _canonical(a["output"]))
-                                                 for a in passing})}
+        out = {"questions": len(group), "usual_passes": firsts.count("usual"),
+               "a_sample_passes": firsts.count("sample"), "only_a_repair_passes": firsts.count("repair"),
+               "none_passes": firsts.count("none"), "answers": sum(len(a) for a in group),
+               "passing_answers": len(passing), "distinct_passing_answers": distinct(passing)}
+        if rows and rows[0]["task"] == "compiler":  # right on their own request, wrong on other tasks' actions
+            out["distinct_answers_failing_only_on_other_tasks"] = distinct(
+                [a for answers in group for a in answers
+                 if a["check"]["mismatches"] and all(m["other"] for m in a["check"]["mismatches"])])
+        return out
 
     by_family: dict[str, list[list[dict[str, Any]]]] = defaultdict(list)
     for answers in questions.values():

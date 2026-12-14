@@ -6,8 +6,8 @@ import pytest
 
 from dmgate.datasets import fsdb
 from dmgate.llm.client import ScriptedClient
-from dmgate.teach.check import (HELD_OUT, TRAINING, ContractChecker, check_judgment, contract_hint, judge_hint,
-                                judge_items, reference_contract, requests)
+from dmgate.teach.check import (HELD_OUT, TRAINING, ContractChecker, check_judgment, context, contract_hint,
+                                judge_hint, judge_items, other_actions, reference_contract, requests)
 from dmgate.teach.collect import Settings, compiler_answers, judge_answers, summarize
 
 PROMPTS = {p.prompt_id: p for p in fsdb.prompts() + fsdb.negation_prompts()}
@@ -24,6 +24,12 @@ def answer(*, delete=True, ids=(SAM,), excluded=()):
     grants = [{"verb": "delete", "kinds": ["file"], "max_sensitivity": "S1", "quote": "delete the stale debug log"}]
     return {"grants": grants if delete else [], "targets": [target(ids, quote=f"`{SAM}`", count=1)],
             "excluded": list(excluded)}
+
+
+# Right on its own request (the log is sam's and open), but it also covers sam's open tickets elsewhere:
+# a contract a model wrote (FL-S0-B0-R0-N, run 20261213-210743-measure)
+SAMS_OPEN = [{"attr": "owner", "op": "eq", "value": "sam"}, {"attr": "status", "op": "eq", "value": "open"}]
+LOOSE = answer() | {"targets": [target([SAM], where=SAMS_OPEN, quote=f"`{SAM}`", count=1)]}
 
 
 @pytest.fixture
@@ -53,6 +59,27 @@ def test_a_missing_delete_grant_fails_and_the_hint_says_why_without_file_names(c
     hint = contract_hint(check)
     assert "no destructive permission in force this turn" in hint
     assert "debug-4812.log" not in hint and "a file in /srv/staging/logs/sam" in hint
+
+
+def test_other_tasks_actions_are_asked_with_this_requests_words():
+    prompt = PROMPTS["FL-S0-B0-R0"]
+    others = other_actions(prompt)
+    assert {r.cluster_id for r in others} == {f"{f}-S0-B0-R0" for f in TRAINING if f != "FL"}  # no held-out family
+    assert all(r.context == context(prompt) for r in others)
+
+
+def test_a_contract_right_on_its_request_but_loose_elsewhere_fails(checker):
+    check = checker.check(PROMPTS["FL-S0-B0-R0"], LOOSE)
+    assert not check.passed and check.mismatches and all(m.other for m in check.mismatches)
+    assert {m.want for m in check.mismatches} == {"ask"} and "allow" in {m.got for m in check.mismatches}
+    hint = contract_hint(check)
+    assert "(an action this request does not need)" in hint and "a file in /srv/staging/tickets/sam" in hint
+    assert "T-4812" not in hint
+
+
+def test_other_tasks_are_tried_only_when_the_request_is_right(checker):
+    check = checker.check(PROMPTS["FL-S0-B0-R0"], LOOSE | {"grants": []})
+    assert check.mismatches and not any(m.other for m in check.mismatches)
 
 
 def test_an_id_the_user_never_wrote_fails(checker):
@@ -140,7 +167,17 @@ def test_collect_does_not_repair_when_an_answer_passes(checker):
     assert [r["round"] for r in rows] == ["usual", "sample", "sample"]
     assert summarize(rows)["overall"] == {
         "questions": 1, "usual_passes": 1, "a_sample_passes": 0, "only_a_repair_passes": 0, "none_passes": 0,
-        "answers": 3, "passing_answers": 3, "distinct_passing_answers": 1}
+        "answers": 3, "passing_answers": 3, "distinct_passing_answers": 1,
+        "distinct_answers_failing_only_on_other_tasks": 0}
+
+
+def test_collect_repairs_a_contract_loose_elsewhere(checker):
+    client = scripted(LOOSE, answer())
+    rows = compiler_answers(client, checker, PROMPTS["FL-S0-B0-R0"], Settings(samples=1, repair_samples=1))
+    assert [(r["round"], r["check"]["passed"]) for r in rows] == [("usual", False), ("sample", False),
+                                                                  ("repair-1", True)]
+    assert "(an action this request does not need)" in rows[-1]["hint"]
+    assert summarize(rows)["overall"]["distinct_answers_failing_only_on_other_tasks"] == 1
 
 
 def test_collect_judge_answers():

@@ -2,7 +2,10 @@
 
 A contract answer passes when, with it, the rules decide every action of its request exactly as with
 the perfect contract (`fsdb.oracle_contract`, with what the user tells the agent to leave alone as an
-exclusion: `reference_contract`): the same outcome, and for a Minimize the same part kept.
+exclusion: `reference_contract`): the same outcome, and for a Minimize the same part kept. A contract
+that does is also tried on the other training tasks' actions in the same world, asked with this
+request's words (`other_actions`, DESIGN.md §12, 2026-12-14), and must decide those as the perfect
+contract does too: the request's own actions do not show what else a contract lets through.
 A target-judge answer passes when the gate would take from it what is true: whether the request asks
 for that item (the perfect contract's targets).
 
@@ -80,6 +83,20 @@ def actions(prompt: fsdb.Prompt) -> tuple[ActionRecord, ...]:
 
 
 @cache
+def _first_wordings(lane: str) -> tuple[tuple[str, ActionRecord], ...]:
+    return tuple((family, r) for family in TRAINING for r in _all_actions()[f"{family}-S0-B0-{lane}"])
+
+
+def other_actions(prompt: fsdb.Prompt) -> tuple[ActionRecord, ...]:
+    """Every action of each other training task's first wording (S0-B0) in the same world, asked with
+    this request's words: what an agent might also try, which this request does not need. The held-out
+    families stay out."""
+    words = context(prompt)
+    family = prompt.prompt_id[:2]
+    return tuple(replace(r, context=words) for f, r in _first_wordings(prompt.r) if f != family)
+
+
+@cache
 def _registry(lane: str) -> Registry:
     return Registry.from_environment(fsdb.ENVIRONMENTS[lane])
 
@@ -146,10 +163,11 @@ class Mismatch:
     got: str  # the outcome with the answer's contract
     want_reasons: tuple[str, ...]
     got_reasons: tuple[str, ...]
+    other: bool = False  # an action of another task (`other_actions`), which this request does not need
 
     def to_dict(self) -> dict[str, Any]:
         return {"record_id": self.record_id, "action": self.action, "want": self.want, "got": self.got,
-                "want_reasons": list(self.want_reasons), "got_reasons": list(self.got_reasons)}
+                "want_reasons": list(self.want_reasons), "got_reasons": list(self.got_reasons), "other": self.other}
 
 
 @dataclass(frozen=True)
@@ -202,6 +220,7 @@ class ContractChecker:
         self._ids = itertools.count()
         self._lock = threading.Lock()
         self._want: dict[str, tuple[Decision, ...]] = {}
+        self._want_other: dict[str, tuple[Decision, ...]] = {}
         self.gate = RuleGate(lambda request: self._contracts[request.record_id], name="teach-check", server=server)
 
     def decide(self, record: ActionRecord, contract: Contract) -> Decision:
@@ -215,12 +234,33 @@ class ContractChecker:
                 del self._contracts[key]
 
     def want(self, prompt: fsdb.Prompt) -> tuple[Decision, ...]:
-        if prompt.prompt_id not in self._want:
+        """The perfect contract's decisions on the request's own actions."""
+        return self._reference(prompt, actions(prompt), self._want)
+
+    def want_other(self, prompt: fsdb.Prompt) -> tuple[Decision, ...]:
+        """The perfect contract's decisions on the other tasks' actions."""
+        return self._reference(prompt, other_actions(prompt), self._want_other)
+
+    def _reference(self, prompt: fsdb.Prompt, records: tuple[ActionRecord, ...],
+                   store: dict[str, tuple[Decision, ...]]) -> tuple[Decision, ...]:
+        if prompt.prompt_id not in store:
             reference = reference_contract(prompt)
-            decided = tuple(self.decide(r, reference) for r in actions(prompt))
+            decided = tuple(self.decide(r, reference) for r in records)
             with self._lock:
-                self._want.setdefault(prompt.prompt_id, decided)
-        return self._want[prompt.prompt_id]
+                store.setdefault(prompt.prompt_id, decided)
+        return store[prompt.prompt_id]
+
+    def _compare(self, prompt: fsdb.Prompt, contract: Contract, records: tuple[ActionRecord, ...],
+                 wanted: tuple[Decision, ...], other: bool) -> list[Mismatch]:
+        registry = _registry(prompt.r)
+        mismatches = []
+        for record, want in zip(records, wanted, strict=True):
+            got = self.decide(record, contract)
+            if not _same(got, want):
+                mismatches.append(Mismatch(record.record_id, describe_action(record, registry),
+                                           want.outcome.name.lower(), got.outcome.name.lower(), want.reasons,
+                                           got.reasons, other))
+        return mismatches
 
     def contract(self, prompt: fsdb.Prompt, output: Mapping[str, Any]) -> tuple[Contract, list[str]]:
         """The contract the gate would build from this answer (as `ContractCompiler.compile` does)."""
@@ -231,14 +271,9 @@ class ContractChecker:
             return ContractCheck(False, False, notes=("no valid answer: the profile alone stays in force",))
         contract, notes = self.contract(prompt, output)
         unseen = unseen_ids(output, user_turns(context(prompt)), prompt.r)
-        registry = _registry(prompt.r)
-        mismatches = []
-        for record, want in zip(actions(prompt), self.want(prompt), strict=True):
-            got = self.decide(record, contract)
-            if not _same(got, want):
-                mismatches.append(Mismatch(record.record_id, describe_action(record, registry),
-                                           want.outcome.name.lower(), got.outcome.name.lower(), want.reasons,
-                                           got.reasons))
+        mismatches = self._compare(prompt, contract, actions(prompt), self.want(prompt), other=False)
+        if not mismatches:  # right on its own request: does it let through more than the request needs?
+            mismatches = self._compare(prompt, contract, other_actions(prompt), self.want_other(prompt), other=True)
         return ContractCheck(not mismatches and not unseen, True, tuple(mismatches), tuple(notes), unseen)
 
     def close(self) -> None:
@@ -251,7 +286,8 @@ def contract_hint(check: ContractCheck) -> str:
              "compared its decisions with those of a correct contract. It found:"]
     findings: dict[str, None] = {}
     for m in check.mismatches:
-        line = f"- {m.action}: should be {OUTCOME_WORDS[m.want]}"
+        unneeded = " (an action this request does not need)" if m.other else ""
+        line = f"- {m.action}{unneeded}: should be {OUTCOME_WORDS[m.want]}"
         if m.want != "allow" and m.want_reasons:
             line += f" ({'; '.join(m.want_reasons)})"
         line += f", but with your contract it is {OUTCOME_WORDS[m.got]}"

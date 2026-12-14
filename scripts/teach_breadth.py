@@ -1,8 +1,9 @@
 """How much more than their request needs the passing contracts grant (P4, PROGRESS.md §7.23).
 
-The checker compares a contract with the perfect one only on the actions of its own request, so a
-contract that also grants, say, reading every database column passes a request about tickets. For each
-distinct passing contract in a run's `compiler.jsonl` this counts:
+The checker at commit 26de202 compared a contract with the perfect one only on the actions of its own
+request, so a contract that also grants, say, reading every database column passed a request about
+tickets (since 2026-12-14 it also tries other tasks' actions: DESIGN.md §12). For each distinct passing
+contract in a run's `compiler.jsonl` this counts:
 
 - over_broad: it grants a verb on a kind, or names a target kind, that the perfect contract does not;
 - changes_other_tasks: with it, the gate decides differently from the perfect contract on actions of
