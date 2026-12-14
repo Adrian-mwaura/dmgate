@@ -2548,7 +2548,8 @@ derived = "results/20261203-135115-measure/qwen35-9b-fp8/rules-llm-judged-nonrec
 # Runs 20261213-210743-measure (4B), 20261213-210744-measure (9B), 20261213-210745-measure (27B), commit
 # 26de202, vLLM 0.31.0, RTX 4090; teach/summary.json written by dmgate.teach.collect. Coverage and breadth
 # files in results/20261213-teach-coverage, by scripts/teach_coverage.py and scripts/teach_breadth.py.
-# Replayed on Windows from the answer cache: results/20261213-teach-replay, every row equal.
+# Replayed on Windows from the answer cache: results/20261213-teach-replay, every row equal; the
+# 27B run of 2026-12-14 (20261214-143224-measure) in results/20261214-teach-replay, every row equal.
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -2569,20 +2570,20 @@ from = ["20261213-210743-measure/qwen35-4b/teach/summary.json: compiler.overall.
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| 4B | 299 | 90 | 78 | 77 | 33 |'''
-from = ["20261213-210743-measure/qwen35-4b/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes",
-        "20261213-teach-coverage/qwen35-4b.json: compiler.overall.neither_passes"]
+quote = '''| 4B | 297 | 92 | 78 | 77 | 35 |'''
+from = ["20261214-teach-wide/qwen35-4b/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes",
+        "20261214-teach-wide/coverage-qwen35-4b.json: compiler.overall.neither_passes"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| 9B | 262 | 113 | 48 | 121 | 50 |'''
-from = ["20261213-210744-measure/qwen35-9b-fp8/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes",
-        "20261213-teach-coverage/qwen35-9b-fp8.json: compiler.overall.neither_passes"]
+quote = '''| 9B | 259 | 116 | 48 | 121 | 52 |'''
+from = ["20261214-teach-wide/qwen35-9b-fp8/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes",
+        "20261214-teach-wide/coverage-qwen35-9b-fp8.json: compiler.overall.neither_passes"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''| 27B | 269 | 116 | 77 | 82 | |'''
-from = ["20261213-210745-measure/qwen38-27b-fp8/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes"]
+quote = '''| 27B | 258 | 121 | 76 | 89 | |'''
+from = ["20261214-143224-measure/qwen38-27b-fp8/teach/summary.json: compiler.overall.usual_passes compiler.overall.a_sample_passes compiler.overall.only_a_repair_passes compiler.overall.none_passes"]
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -2608,28 +2609,28 @@ from = ["20261213-210745-measure/qwen38-27b-fp8/teach/summary.json: judge.overal
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''(269 usual answers right, against 299)'''
-from = ["20261213-210745-measure/qwen38-27b-fp8/teach/summary.json: compiler.overall.usual_passes",
-        "20261213-210743-measure/qwen35-4b/teach/summary.json: compiler.overall.usual_passes"]
+quote = '''(258 usual answers right, against 297)'''
+from = ["20261214-143224-measure/qwen38-27b-fp8/teach/summary.json: compiler.overall.usual_passes",
+        "20261214-teach-wide/qwen35-4b/teach/summary.json: compiler.overall.usual_passes"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''adding 168 (4B), 161 (9B) and 193 (27B) requests'''
-derived = "teach/summary.json, compiler.overall.a_sample_passes + only_a_repair_passes: 90 + 78, 113 + 48, 116 + 77"
+quote = '''adding 170 (4B), 164 (9B) and 197 (27B) requests'''
+derived = "compiler.overall.a_sample_passes + only_a_repair_passes in results/20261214-teach-wide/qwen35-4b, 20261214-teach-wide/qwen35-9b-fp8 and 20261214-143224-measure/qwen38-27b-fp8 (teach/summary.json): 92 + 78, 116 + 48, 121 + 76"
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''3,241 distinct right contracts for the 4B (its own and the 27B's) and 3,008 for
+quote = '''3,125 distinct right contracts for the 4B (its own and the 27B's) and 2,910 for
 the 9B; 12,399 and 11,674 judge answers'''
-from = ["20261213-teach-coverage/qwen35-4b.json: compiler.overall.distinct_answers_to_train_on",
-        "20261213-teach-coverage/qwen35-9b-fp8.json: compiler.overall.distinct_answers_to_train_on",
+from = ["20261214-teach-wide/coverage-qwen35-4b.json: compiler.overall.distinct_answers_to_train_on",
+        "20261214-teach-wide/coverage-qwen35-9b-fp8.json: compiler.overall.distinct_answers_to_train_on",
         "20261213-teach-coverage/qwen35-4b.json: judge.overall.distinct_answers_to_train_on",
         "20261213-teach-coverage/qwen35-9b-fp8.json: judge.overall.distinct_answers_to_train_on"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''23 requests no model gets right**, 20 of them database tasks worded only as a goal (S3)'''
-derived = "compiler.jsonl of the three runs: requests with no passing answer from any model = 23 (DN-S3 9, DQ-S3 7, DP-S3 4, FR 3: FR-S1-B1-R1-N, FR-S3-B1-R1-N, FR-S3-B3-R1-N)"
+quote = '''24 requests no model gets right**, 20 of them database tasks worded only as a goal (S3)'''
+derived = "compiler.jsonl of results/20261214-teach-wide/qwen35-4b, 20261214-teach-wide/qwen35-9b-fp8 and 20261214-143224-measure/qwen38-27b-fp8: requests with no passing answer from any model = 24 (DN-S3 9, DQ-S3 7, DP-S3 4, FR 4: FR-S1-B1-R1-N, FR-S2-B1-R0-N, FR-S3-B1-R1-N, FR-S3-B3-R1-N)"
 
 [[claim]]
 doc = "PROGRESS.md"
@@ -2650,18 +2651,37 @@ reason = "teach/summary.json of results/20261213-210743-measure/qwen35-4b, 20261
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''54 of the 4B's, 35 of the 9B's and 64 of the 27B's change at least one'''
+quote = '''54 of the 4B's, 35 of the 9B's and
+64 of the 27B's changed at least one'''
 from = ["20261213-teach-coverage/breadth-qwen35-4b.json: changes_other_tasks",
         "20261213-teach-coverage/breadth-qwen35-9b-fp8.json: changes_other_tasks",
         "20261213-teach-coverage/breadth-qwen38-27b-fp8.json: changes_other_tasks"]
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''tried on six actions from each other task in the same world'''
+quote = '''tried on six actions from each other task,'''
 derived = "scripts/teach_breadth.py: PER_TASK = 6 actions of each other training task's S0-B0 request in the same world (seed 0); breadth-*.json other_task_actions.per_task"
 
 [[claim]]
 doc = "PROGRESS.md"
-quote = '''Dropping them would leave 9 of the 27B's 462 requests without a
-right contract of its own, and none of the 4B's or 9B's.'''
-derived = "results/20261213-teach-coverage/breadth-*.json: questions - questions_keeping_an_answer = 462 - 453 = 9 (27B), 467 - 467 = 0 (4B), 423 - 423 = 0 (9B)"
+quote = '''The wider check now turns away 54 (4B), 36 (9B) and 78 (27B) distinct answers right on their own
+request'''
+from = ["20261214-teach-wide/qwen35-4b/teach/summary.json: compiler.overall.distinct_answers_failing_only_on_other_tasks",
+        "20261214-teach-wide/qwen35-9b-fp8/teach/summary.json: compiler.overall.distinct_answers_failing_only_on_other_tasks",
+        "20261214-143224-measure/qwen38-27b-fp8/teach/summary.json: compiler.overall.distinct_answers_failing_only_on_other_tasks"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the 27B wrote 6 new repairs'''
+derived = "results/20261214-143224-measure/qwen38-27b-fp8/teach/compiler.jsonl against results/20261213-210745-measure/qwen38-27b-fp8/teach/compiler.jsonl: 6 requests with a repair round only in the new run (FX-S0-B1-R0, FX-S0-B2-R0, FX-S1-B1-R0, FX-S1-B2-R0, FX-S2-B1-R0, FX-S2-B2-R0); the pull merged 6 new answers into the 27B's cache"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''each rung still has a right contract for every request it had one for'''
+derived = "20261214-teach-wide/coverage-*.json compiler.overall.the_rung_passes = 467 (4B), 423 (9B), as in 20261213-teach-coverage; the wider check only removes answers, so the sets are equal"
+
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-14 | **P4: the checker also tries each contract on other tasks' actions**'''
+reason = "teach/summary.json of results/20261214-teach-wide/qwen35-4b, 20261214-teach-wide/qwen35-9b-fp8 and 20261214-143224-measure/qwen38-27b-fp8 (usual + sample + repair passes; distinct_answers_failing_only_on_other_tasks); 20261214-teach-wide/coverage-*.json (the_rung_passes + only_the_27b_passes); 24 and the 6 repairs: see the PROGRESS claims"
