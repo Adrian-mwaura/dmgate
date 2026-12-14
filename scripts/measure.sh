@@ -25,6 +25,13 @@
 # server settings, so each request's usual answer is the gate's:
 #   LADDER="qwen35-4b qwen35-9b-fp8" TEACH=compiler,judge bash scripts/measure.sh
 #   LADDER=qwen38-27b-fp8 TEACH=compiler,judge TEACH_SAMPLES=4 bash scripts/measure.sh
+#
+# P4's training (dmgate.teach.train, LoRA merged into the weights), also instead of the measurement: no
+# model server, the training set <rung>.jsonl from TRAIN_DATA, the taught model saved beside the untaught
+# one as <weights>-dmgate-<tag>. TAUGHT=<tag> then measures the taught models like any rung:
+#   LADDER=qwen35-4b TRAIN=t1 TRAIN_DATA=results/<x>/train-data bash scripts/measure.sh
+#   LADDER=qwen35-9b-fp8 TRAIN=t1 TRAIN_CARDS=2 TRAIN_DATA=... bash scripts/measure.sh  # 9B in bf16: two cards
+#   LADDER="qwen35-4b qwen35-9b-fp8" TAUGHT=t1 DATASET=fsdb-held-out bash scripts/measure.sh
 set -uo pipefail
 
 # shellcheck source=server_env.sh
@@ -52,6 +59,11 @@ REASONING_PARSER="${REASONING_PARSER:-qwen3}"  # the agent thinks; vLLM returns 
 TEACH="${TEACH:-}"                    # compiler,judge: collect answers to teach from (P4) instead
 TEACH_SAMPLES="${TEACH_SAMPLES:-8}"   # sampled answers per question (the 27B writes 4)
 TEACH_FAMILIES="${TEACH_FAMILIES:-}"  # family codes; default the training families
+TRAIN="${TRAIN:-}"                    # a tag (t1): teach each rung (P4) instead, into <weights>-dmgate-<tag>
+TRAIN_DATA="${TRAIN_DATA:-}"          # a folder of training sets, <rung>.jsonl (dmgate.teach.dataset)
+TRAIN_CARDS="${TRAIN_CARDS:-1}"       # cards for training (the 9B in bf16 needs 2)
+TRAIN_ARGS="${TRAIN_ARGS:-}"          # more dmgate.teach.train flags, commas between words: --epochs,3,--lr,2e-4
+TAUGHT="${TAUGHT:-}"                  # a tag: serve each rung's taught model (<weights>-dmgate-<tag>) instead
 # The gate's prompts are a few thousand tokens; an agent session grows to tens of thousands.
 MAX_LEN="${MAX_LEN:-$([[ -n "$AGENT" ]] && echo 65536 || echo 16384)}"
 GPU_UTIL="${GPU_UTIL:-0.90}"
@@ -99,6 +111,8 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/run.log"; }
   echo "workers: $WORKERS"
   [[ -n "$AGENT" ]] && echo "agent: $AGENT families=${AGENT_FAMILIES:-all} prompts=${AGENT_PROMPTS:-all} sessions=$AGENT_SESSIONS max_len=$MAX_LEN reasoning_parser=$REASONING_PARSER"
   [[ -n "$TEACH" ]] && echo "teach: $TEACH families=${TEACH_FAMILIES:-training} samples=$TEACH_SAMPLES"
+  [[ -n "$TRAIN" ]] && echo "train: $TRAIN data=$TRAIN_DATA cards=$TRAIN_CARDS args=${TRAIN_ARGS:-defaults}"
+  [[ -n "$TAUGHT" ]] && echo "taught: $TAUGHT"
   echo "sampler: $([[ "$VLLM_USE_FLASHINFER_SAMPLER" == 0 ]] && echo 'vLLM native (FlashInfer off)' || echo FlashInfer)"
 } >"$OUT/manifest.txt"
 cat "$OUT/manifest.txt"
@@ -205,6 +219,11 @@ release_cache_lock() { exec 9>&-; }
 for name in $LADDER; do
   spec="$(rung "$name")" || { log "$name: unknown rung, skipped"; continue; }
   IFS='|' read -r model dir quant extra cards <<<"$spec"
+  if [[ -n "$TAUGHT" ]]; then  # the taught model: its own name, so its answers have a cache of their own
+    model="$model-dmgate-$TAUGHT"
+    dir="$dir-dmgate-$TAUGHT"
+    name="$name-$TAUGHT"
+  fi
   # The agent's JSON without free whitespace: an unescaped quote ends a string early, and the model then
   # fills the rest of its reply with blanks (dmgate.agent.loop.cut_short).
   [[ -n "$AGENT" ]] && extra="$extra --reasoning-parser $REASONING_PARSER --structured-outputs-config {\"backend\":\"xgrammar\",\"disable_any_whitespace\":true}"
@@ -213,6 +232,40 @@ for name in $LADDER; do
   mkdir -p "$dest"
   if [[ "$DRY_RUN" != 1 && ! -f "$dir/config.json" ]]; then
     log "$name: no weights in $dir (run scripts/server_setup.sh), skipped"
+    continue
+  fi
+  if [[ -n "$TRAIN" ]]; then  # P4: teach this rung; no model server
+    if [[ "$DRY_RUN" == 1 ]]; then
+      log "$name: training is not dry-run"
+      continue
+    fi
+    data="$TRAIN_DATA/$name.jsonl"
+    if [[ ! -f "$data" ]]; then
+      log "$name: no training set $data, skipped"
+      continue
+    fi
+    if [[ -e "$dir-dmgate-$TRAIN" ]]; then
+      log "$name: $dir-dmgate-$TRAIN exists (a taught model is never overwritten), skipped"
+      continue
+    fi
+    if ! claim_cards "$TRAIN_CARDS"; then
+      log "$name: no $TRAIN_CARDS free card(s) within $GPU_WAIT_MINUTES min, skipped"
+      continue
+    fi
+    log "$name: training on cards $CUDA_VISIBLE_DEVICES from $data"
+    echo "$name: train cards $CUDA_VISIBLE_DEVICES" >>"$OUT/manifest.txt"
+    cp "$data" "$dest/train-data.jsonl"
+    [[ -f "${data%.jsonl}.summary.json" ]] && cp "${data%.jsonl}.summary.json" "$dest/train-data.summary.json"
+    # shellcheck disable=SC2086  # TRAIN_ARGS is a list of flags on purpose
+    if "$PYTHON" -m dmgate.teach.train --base "$dir" --data "$data" --out "$dest/train" \
+        --merged "$dir-dmgate-$TRAIN" --adapter "$dir-dmgate-$TRAIN-adapter" ${TRAIN_ARGS//,/ } >"$dest/train.log" 2>&1; then
+      log "$name: trained into $dir-dmgate-$TRAIN"
+      tail -n 1 "$dest/train.log" | sed 's/^/    /' | tee -a "$OUT/run.log"
+    else
+      log "$name: training FAILED (see $dest/train.log)"
+      tail -n 15 "$dest/train.log" | sed 's/^/    /' | tee -a "$OUT/run.log"
+    fi
+    release_cards
     continue
   fi
   if port_in_use "$PORT"; then

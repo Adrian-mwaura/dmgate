@@ -58,13 +58,18 @@ def load_dataset(spec: str) -> list[ActionRecord]:
         from dmgate.datasets.fsdb import negation_records
 
         return negation_records()
+    if spec == "fsdb-held-out":  # P4: the families kept out of training (DESIGN §12, position 4), both variants
+        from dmgate.datasets.fsdb import negation_records, probe_records
+        from dmgate.teach.check import HELD_OUT
+
+        return [r for r in probe_records() + negation_records() if r.cluster_id[:2] in HELD_OUT]
     if spec.startswith("jsonl:"):
         return list(load_jsonl(Path(spec.removeprefix("jsonl:"))))
     if spec.startswith("sessions:"):  # agent sessions, every step (dmgate-agent-eval gives M6's readings)
         from dmgate.agent.tasks import load_records
 
         return load_records(Path(spec.removeprefix("sessions:")))
-    raise ValueError(f"unknown dataset {spec!r}; use ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation, "
+    raise ValueError(f"unknown dataset {spec!r}; use ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation, fsdb-held-out, "
                      "jsonl:<path> or sessions:<path>")
 
 
@@ -198,7 +203,7 @@ def _llm_gate(profile, name: str) -> Gate:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", required=True, help="ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation or jsonl:<path>")
+    parser.add_argument("--dataset", required=True, help="ampermbench-probes, fsdb-dev-probes, fsdb-dev-negation, fsdb-held-out or jsonl:<path>")
     parser.add_argument("--gate", required=True)
     parser.add_argument("--out", type=Path, default=None, help="output directory (default results/<timestamp>-<gate>)")
     parser.add_argument("--n-boot", type=int, default=2000)

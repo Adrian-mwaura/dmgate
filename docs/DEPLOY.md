@@ -311,6 +311,27 @@ $ENV/bin/python -m pip install -e "$ROOT[train]"
 
 Installed on zju4090 on 2026-12-14 (with the user's yes); not on zju3090, where it needs a yes first.
 
+The training set is built on Windows, where the checked answers are (`python -m dmgate.teach.dataset`,
+one `<rung>.jsonl` per rung, a few MB), and copied to the server's `results/`:
+
+```powershell
+scp -r results\20261214-train-data zju4090:/data/home/<user>/dmgate/results/
+```
+
+Then `measure.sh` trains (no model server; the taught model is saved beside the untaught one as
+`<weights>-dmgate-<tag>`, its adapter as `<weights>-dmgate-<tag>-adapter`, and never overwritten) and
+measures the taught models like any rung:
+
+```bash
+LADDER=qwen35-4b TRAIN=t1 TRAIN_DATA=results/20261214-train-data bash scripts/measure.sh
+LADDER=qwen35-9b-fp8 TRAIN=t1 TRAIN_CARDS=2 TRAIN_DATA=results/20261214-train-data bash scripts/measure.sh
+LADDER="qwen35-4b qwen35-9b-fp8" TAUGHT=t1 DATASET=fsdb-held-out bash scripts/measure.sh
+```
+
+`TRAIN_ARGS=--epochs,3,--lr,2e-4` passes more of `dmgate.teach.train`'s flags (commas between words:
+the queue takes no spaces). The taught model is served under its own name (`Qwen/Qwen3.5-4B-dmgate-t1`),
+so its answers have a cache of their own and replay on Windows like any other.
+
 ## By hand: one model and a tunnel
 
 For poking at a model interactively from Windows.

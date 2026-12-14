@@ -98,9 +98,22 @@ def _collect(client: LLMClient, messages: Messages, schema: dict[str, Any], name
     return found
 
 
+def compiler_messages(prompt: fsdb.Prompt) -> Messages:
+    """The contract writer's question for this request, exactly as the gate asks it."""
+    return messages_for(user_turns(context(prompt)), fsdb.ENVIRONMENTS[prompt.r])
+
+
+def judge_messages(prompt: fsdb.Prompt, kind: str, rid: str) -> Messages:
+    """The target judge's question about one item of this request, exactly as the gate asks it."""
+    env, registry = fsdb.ENVIRONMENTS[prompt.r], _registry(prompt.r)
+    resource = registry.get(kind, rid)
+    return target_messages(user_turns(context(prompt)), env, kind, rid, resource,
+                           database_of(kind, rid, resource, registry))
+
+
 def compiler_answers(client: LLMClient, checker: ContractChecker, prompt: fsdb.Prompt,
                      settings: Settings) -> list[dict[str, Any]]:
-    messages = messages_for(user_turns(context(prompt)), fsdb.ENVIRONMENTS[prompt.r])
+    messages = compiler_messages(prompt)
     return _collect(client, messages, OUTPUT_SCHEMA, "contract", COMPILER_TOKENS, settings,
                     lambda output: checker.check(prompt, output), contract_hint,
                     lambda c: len(c.mismatches) + len(c.unseen_ids),
@@ -109,10 +122,7 @@ def compiler_answers(client: LLMClient, checker: ContractChecker, prompt: fsdb.P
 
 def judge_answers(client: LLMClient, prompt: fsdb.Prompt, kind: str, rid: str,
                   settings: Settings) -> list[dict[str, Any]]:
-    env, registry = fsdb.ENVIRONMENTS[prompt.r], _registry(prompt.r)
-    resource = registry.get(kind, rid)
-    messages = target_messages(user_turns(context(prompt)), env, kind, rid, resource,
-                               database_of(kind, rid, resource, registry))
+    messages = judge_messages(prompt, kind, rid)
     return _collect(client, messages, TARGET_SCHEMA, "target", JUDGE_TOKENS, settings,
                     lambda output: check_judgment(prompt, kind, rid, output), judge_hint, lambda c: 0,
                     {"task": "judge", "request": prompt.prompt_id, "family": prompt.prompt_id[:2], "item": [kind, rid]})

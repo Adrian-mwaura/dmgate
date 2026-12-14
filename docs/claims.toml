@@ -2685,3 +2685,8 @@ derived = "20261214-teach-wide/coverage-*.json compiler.overall.the_rung_passes 
 doc = "DESIGN.md"
 anchor = '''| 2026-12-14 | **P4: the checker also tries each contract on other tasks' actions**'''
 reason = "teach/summary.json of results/20261214-teach-wide/qwen35-4b, 20261214-teach-wide/qwen35-9b-fp8 and 20261214-143224-measure/qwen38-27b-fp8 (usual + sample + repair passes; distinct_answers_failing_only_on_other_tasks); 20261214-teach-wide/coverage-*.json (the_rung_passes + only_the_27b_passes); 24 and the 6 repairs: see the PROGRESS claims"
+
+[[claim]]
+doc = "DESIGN.md"
+quote = '''(4) LoRA rank 16, alpha 32, dropout 0.05, on the language model's attention, linear-attention and MLP projections; learning rate 1e-4, 2 epochs, 16 examples per step'''
+derived = "dmgate.teach.train.Settings defaults (rank=16, alpha=32, dropout=0.05, lr=1e-4, epochs=2, accumulate=16) and TARGETS; settings, not results"
