@@ -125,3 +125,12 @@ def test_each_card_gets_an_equal_share_of_an_epoch():
     shares = [shard(order, r, 3) for r in range(3)]
     assert shares == [[5, 1, 2], [3, 9, 7], [8, 0, 4]]  # the last example waits for the next epoch
     assert shard(order, 0, 1) == order
+
+
+def test_the_gates_take_the_held_out_records():
+    from dmgate.harness import make_gate
+
+    records = load_dataset("fsdb-held-out")
+    assert {r.dataset for r in records} == {"fsdb-dev-probes", "fsdb-dev-negation"}
+    gate = make_gate("rules-oracle-contract-refs", records)  # one admin profile for both variants
+    assert gate.name.startswith("rules-oracle-contract")

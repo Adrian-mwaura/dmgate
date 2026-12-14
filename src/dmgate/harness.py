@@ -138,8 +138,8 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
 
     adapters = {ampermbench.DATASET: ampermbench, fsdb.DATASET: fsdb, fsdb.NEGATION_DATASET: fsdb,
                 AMPERMBENCH_AGENT: ampermbench, FSDB_AGENT: fsdb}
-    datasets = {r.dataset for r in records}
-    if len(datasets) != 1 or not datasets <= set(adapters):
+    datasets = {r.dataset for r in records}  # several when they share an admin profile (fsdb-held-out: both variants)
+    if not datasets or not datasets <= set(adapters) or len({adapters[d] for d in datasets}) != 1:
         raise ValueError(f"{name} needs records from one of {sorted(adapters)}: it uses the dataset's admin profile")
     adapter = adapters[datasets.pop()]
     if name == "rules-profile-only":
