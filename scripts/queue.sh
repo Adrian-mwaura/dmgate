@@ -15,7 +15,9 @@
 #
 # A job is a file of settings in $DATA/queue/pending/. A worker takes one by moving it to running/,
 # which only one worker can do, and then to done/ or failed/ with the run's name; the run's output
-# is in $DATA/queue/logs/<id>.log and its results where measure.sh always puts them.
+# is in $DATA/queue/logs/<id>.log and its results where measure.sh always puts them. A run of a taught model
+# (TAUGHT=t2) waits while the job that trains it (TRAIN=t2, the same rung) is still waiting or running; the
+# worker takes the next job meanwhile, or checks again every minute, holding no card.
 set -uo pipefail
 
 # shellcheck source=server_env.sh
@@ -25,6 +27,7 @@ MEASURE="${MEASURE:-$ROOT/scripts/measure.sh}"
 SETTINGS=" LADDER DATASET GATES SESSIONS LLM_TASKS SAMPLE DRY_RUN GPUS TP WORKERS GPU_WAIT_MINUTES STARTS READY_MINUTES MAX_LEN GPU_UTIL AGENT AGENT_FAMILIES AGENT_PROMPTS AGENT_SESSIONS REASONING_PARSER TEACH TEACH_SAMPLES TEACH_FAMILIES TRAIN TRAIN_DATA TRAIN_CARDS TRAIN_ARGS TAUGHT "
 LISTS=" LADDER GATES "  # written with commas on the command line, passed to measure.sh with spaces
 MAX_WORKERS=4
+QUEUE_POLL="${QUEUE_POLL:-60}"  # seconds between looks when every waiting job waits for a training
 mkdir -p "$Q"/pending "$Q"/running "$Q"/done "$Q"/failed "$Q"/logs
 
 die() { echo "queue: $*" >&2; exit 1; }
@@ -68,22 +71,43 @@ move() {
   return 1
 }
 
-# take: move the oldest waiting job to running/ and print its path; fails when none is left.
+setting() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1; }  # JOB KEY: the job's value, or nothing
+
+# ready JOB: false while a job that trains the model it measures is waiting or running. A training that
+# failed leaves it ready: measure.sh then finds no weights, and the job fails too.
+ready() {
+  local tag rung f
+  tag="$(setting "$1" TAUGHT)"
+  [[ -n "$tag" ]] || return 0
+  for f in "$Q"/pending/*.job "$Q"/running/*.job; do
+    [[ -e "$f" && "$(setting "$f" TRAIN)" == "$tag" ]] || continue
+    for rung in $(setting "$1" LADDER | tr ',' ' '); do
+      [[ ",$(setting "$f" LADDER)," == *",$rung,"* ]] && return 1
+    done
+  done
+  return 0
+}
+
+# take: move the oldest job that is ready to running/ and print its path; 1 when none is left, 2 when those
+# left wait for a training.
 # Workers take jobs one at a time, behind a lock made with mkdir, which is atomic everywhere: mv is
 # an atomic rename on the servers, but under Git Bash on Windows two workers' mv of one file can
 # both succeed, and the job then runs twice.
 take() {
-  local f lock="$Q/.take.lock" waited=0 job=""
+  local f lock="$Q/.take.lock" waited=0 job="" later=0
   until mkdir "$lock" 2>/dev/null; do
     ((++waited > 300)) && { echo "queue: $lock held for 5 minutes; remove it if no worker is taking a job" >&2; return 1; }
     sleep 1
   done
   for f in "$Q"/pending/*.job; do
     [[ -e "$f" ]] || break
+    ready "$f" || { later=1; continue; }
     move "$f" "$Q/running" && { job="$Q/running/${f##*/}"; break; }
   done
   rmdir "$lock"
-  [[ -n "$job" ]] && echo "$job"
+  [[ -n "$job" ]] && { echo "$job"; return 0; }
+  ((later)) && return 2
+  return 1
 }
 
 run_job() {  # job slot
@@ -127,8 +151,13 @@ run_job() {  # job slot
 work() {  # slot
   local slot="${1:-0}" job
   [[ "$slot" =~ ^[0-9]+$ ]] || die "a worker's slot is a number"
-  while job="$(take)"; do
-    run_job "$job" "$slot"
+  while :; do
+    job="$(take)"
+    case $? in
+      0) run_job "$job" "$slot" ;;
+      2) sleep "$QUEUE_POLL" ;;
+      *) break ;;
+    esac
   done
   say "worker $slot: the queue is empty, stopping"
 }

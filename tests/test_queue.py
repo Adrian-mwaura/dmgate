@@ -114,3 +114,26 @@ def test_two_workers_share_the_queue_without_running_a_job_twice(queue):
     ports = {line.split("port=")[1].split()[0] for f in (queue.dir / "logs").glob("2*.log")
              for line in f.read_text(encoding="utf-8").splitlines() if "port=" in line}
     assert ports <= {"18510", "18520"}
+
+
+def test_a_taught_model_is_measured_only_after_its_training(queue):
+    """Queued first, and with a second worker free, it still waits for the job that trains it; others do not."""
+    queue("add", "--name", "measure", "LADDER=qwen35-4b", "TAUGHT=t9")
+    queue("add", "--name", "train", "LADDER=qwen35-9b-fp8,qwen35-4b", "TRAIN=t9", "SAMPLE=4")
+    queue("add", "--name", "other-tag", "LADDER=qwen35-4b", "TAUGHT=t1")
+    command = [BASH, _posix(ROOT / "scripts" / "queue.sh"), "work"]
+    env = {**queue.env, "QUEUE_POLL": "1"}
+    workers = [subprocess.Popen([*command, str(i)], env=env, stdout=subprocess.PIPE, text=True) for i in (1, 2)]
+    for w in workers:
+        assert "the queue is empty" in w.communicate(timeout=120)[0]
+    order = sorted((queue.dir / "done").glob("*.job"), key=lambda p: p.stat().st_mtime_ns)
+    names = [p.stem.split("-", 3)[3] for p in order]
+    assert sorted(names) == ["measure", "other-tag", "train"] and names.index("train") < names.index("measure")
+    assert names.index("other-tag") < names.index("measure")
+
+
+def test_a_taught_model_whose_training_is_over_is_ready(queue):
+    queue("add", "--name", "train", "LADDER=qwen35-4b", "TRAIN=t9", "DATASET=broken")  # it fails
+    queue("add", "--name", "measure", "LADDER=qwen35-4b", "TAUGHT=t9")
+    queue("work")
+    assert len(_jobs(queue.dir / "failed")) == 1 and len(_jobs(queue.dir / "done")) == 1

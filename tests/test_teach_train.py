@@ -147,3 +147,14 @@ def test_the_adapters_tensors_name_the_weights_they_change():
         lora_pairs({"base_model.model.model.language_model.layers.0.mlp.up_proj.lora_A.weight": a})
     with pytest.raises(SystemExit, match="unexpected"):
         lora_pairs({"base_model.model.model.language_model.layers.0.mlp.up_proj.lora_magnitude_vector": a})
+
+
+def test_a_training_set_can_keep_some_kinds_of_task_only(tmp_path):
+    folder = tmp_path / "teach"
+    folder.mkdir()
+    rows = [row({"grants": [], "targets": [], "excluded": []}, request=f"{f}-S0-B0-R0") for f in ("FL", "FR", "DA")]
+    (folder / "compiler.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert [e["family"] for e in build(OWN, [folder], [], families=["DA", "FL"])] == ["DA", "FL"]
+    assert len(build(OWN, [folder], [])) == 3
+    with pytest.raises(ValueError, match="not training families"):
+        build(OWN, [folder], [], families=["FL", HELD_OUT[0]])

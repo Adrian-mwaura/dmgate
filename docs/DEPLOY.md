@@ -346,8 +346,10 @@ $ENV/bin/python -m dmgate.teach.train --merge-only --base $MODELS/Qwen3.5-4B \
     --adapter $MODELS/Qwen3.5-4B-dmgate-t1-adapter --merged $MODELS/Qwen3.5-4B-dmgate-t1
 ```
 
-With several queue workers, queue a `TAUGHT` run only once its own `TRAIN` run has finished: another
-worker may take it earlier, find no model and skip it (as happened on 2026-12-14).
+A queued `TAUGHT` run waits while the job that trains its model is still waiting or running, so both can be queued at once
+(since 2026-12-16; before, another worker could take it too early, find no model and skip it). With few
+free cards, ask for fewer per training (`TRAIN_CARDS=1` for the 4B, 2 for the 9B): a run waits until all its cards
+are free at once. `dmgate.teach.dataset --families FL,DA` keeps only some kinds of task.
 
 Testing a taught model by hand with `vllm serve` on a 3090: source `scripts/server_env.sh` first
 (it turns off the FlashInfer sampler, whose kernel would need `nvcc`; `measure.sh` does this itself).

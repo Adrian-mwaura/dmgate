@@ -30,7 +30,7 @@ from typing import Any
 
 from dmgate.datasets import fsdb
 from dmgate.llm.client import Messages
-from dmgate.teach.check import HELD_OUT
+from dmgate.teach.check import HELD_OUT, TRAINING
 from dmgate.teach.collect import compiler_messages, judge_messages
 
 PER_QUESTION = {"compiler": 4, "judge": 2}
@@ -107,11 +107,15 @@ def read_rows(folders: Iterable[Path], task: str) -> list[dict[str, Any]]:
 
 
 def build(own: str, compiler: list[Path], judge: list[Path],
-          per_question: dict[str, int] | None = None) -> list[dict[str, Any]]:
+          per_question: dict[str, int] | None = None, families: Iterable[str] = TRAINING) -> list[dict[str, Any]]:
+    families = set(families)
+    if families - set(TRAINING):
+        raise ValueError(f"not training families: {sorted(families - set(TRAINING))}")
     caps = {**PER_QUESTION, **(per_question or {})}
     prompts = prompts_by_id()
     examples = (select(read_rows(compiler, "compiler"), own, caps["compiler"])
                 + select(read_rows(judge, "judge"), own, caps["judge"]))
+    examples = [e for e in examples if e["family"] in families]
     for example in examples:
         example["question_hash"] = question_hash(question(example, prompts))
     return examples
@@ -136,15 +140,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--judge", type=Path, action="append", default=[], help="a teach folder: its judge.jsonl")
     parser.add_argument("--compiler-per-question", type=int, default=PER_QUESTION["compiler"])
     parser.add_argument("--judge-per-question", type=int, default=PER_QUESTION["judge"])
+    parser.add_argument("--families", default=",".join(TRAINING), help="only these kinds of task (DA,FL)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     caps = {"compiler": args.compiler_per_question, "judge": args.judge_per_question}
-    examples = build(args.rung, args.compiler, args.judge, caps)
+    examples = build(args.rung, args.compiler, args.judge, caps, filter(None, args.families.split(",")))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8", newline="\n") as f:
         for e in examples:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
-    summary = {"rung": args.rung, "per_question": caps,
+    summary = {"rung": args.rung, "per_question": caps, "families": args.families,
                "compiler_answers": [str(p) for p in args.compiler], "judge_answers": [str(p) for p in args.judge],
                "sha256": hashlib.sha256(args.out.read_bytes()).hexdigest(), **summarize(examples, args.rung)}
     args.out.with_suffix(".summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8", newline="\n")

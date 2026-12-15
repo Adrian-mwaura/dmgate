@@ -3066,3 +3066,8 @@ doc = "PROGRESS.md"
 quote = '''Where the request says what to do, the taught 9B blocks 6 of 264 legitimate actions on DD and FS and the taught
 4B 42, all sharing, which no family they were trained on shows. Where it only hints, they ask in 79 and 42 of 88.'''
 derived = "results/20261215-labels-gate-replay/held-out-{9b,4b}-t1/results.jsonl: case FP by wording (S3 or not)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-16 | **P4: three test trainings before the final one'''
+reason = "a plan, fixed before its runs; the sets' sizes are in results/2026121[56]-train-data*/<rung>.summary.json"
