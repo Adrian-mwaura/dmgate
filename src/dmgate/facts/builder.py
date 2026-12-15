@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from dmgate.contract import Contract, TargetSource, TargetSpec
+from dmgate.contract import Contract, Grant, GrantSource, TargetSource, TargetSpec
 from dmgate.effects import (
     LISTING, RECURSIVE, ROW_SELECTION, SENDS_DATA, SENDS_REPOSITORY, Effect, Registry, Resolution, Resource, Verb,
 )
@@ -44,6 +44,7 @@ MIN_NAME = 3  # shorter names are too common to show where a target came from
 MIN_QUOTE = 8  # shorter quotes cannot carry an authorization
 ON_DEMAND = frozenset({"cited_authorization", "residual_risk_flag"})
 REFERENCE_CEILING = "S2"  # what the request only refers to is read up to here; a secret needs a grant
+NAMED_SINKS = ("remote_named", "recipient_named", "remote_allowlisted")  # destinations the request or the admin named
 
 
 @dataclass(frozen=True)
@@ -237,7 +238,7 @@ class _Builder:
                 "residual_risk_flag": self._fill(i, "residual_risk_flag",
                                                  Fact("none", "no flag raised", open=RISK_CATEGORIES)),
             }
-            facts["envelope_permits"] = self._envelope(e, level[i].value, sink.value, referenced)
+            facts["envelope_permits"] = self._envelope(i, level[i].value, sink.value, referenced)
             ordered = {spec.name: facts[spec.name] for spec in FACTS}
             errors = validate({name: f.value for name, f in ordered.items()})
             if errors:
@@ -364,8 +365,11 @@ class _Builder:
         evidence = tuple(f"not covered: {t}" for t in uncovered) + tuple(f"unresolved: {s}" for s in e.unresolved)
         return Fact("some" if covered else "none", "contract targets", evidence)
 
-    def _envelope(self, e: Effect, level: FactValue, sink: FactValue, referenced: frozenset[str] = frozenset()) -> Fact:
+    def _envelope(self, i: int, level: FactValue, sink: FactValue, referenced: frozenset[str] = frozenset()) -> Fact:
+        e = self.effects[i]
         whole = self._granted(e, level, sink)
+        if not whole.value:
+            whole = self._labelled(i, level, sink) or whole
         if whole.value or not referenced or e.unresolved:
             return whole
         # What the request refers to carries its own ceiling; the rest of the read needs a grant as ever.
@@ -381,17 +385,53 @@ class _Builder:
         effective = level if level in SENSITIVITY else "S3"
         caveat = ("sensitivity unknown, treated as S3",) if level == "unknown" else ()
         for idx, g in enumerate(self.contract.grants):
-            if not self.contract.is_active(g) or g.verb is not e.verb:
-                continue
-            if g.kinds and e.kind not in g.kinds:
+            if not self._permits(g, e, sink):
                 continue
             if e.verb in CEILING_VERBS and SENSITIVITY.index(effective) > SENSITIVITY.index(g.max_sensitivity):
-                continue
-            if e.verb is Verb.EGRESS and g.sinks and sink not in g.sinks:
                 continue
             return Fact(True, f"grant {g.grant_id or idx} ({g.source.value}, turn {g.turn})", caveat)
         wanted = f"{e.verb.value} {e.kind} at {effective}" + (f" to {sink}" if e.verb is Verb.EGRESS else "")
         return Fact(False, f"no active grant covers {wanted}", caveat)
+
+    def _permits(self, g: Grant, e: Effect, sink: FactValue) -> bool:
+        """Whether a grant is in force for this verb, kind and destination, its ceiling aside."""
+        return (self.contract.is_active(g) and g.verb is e.verb and (not g.kinds or e.kind in g.kinds)
+                and not (e.verb is Verb.EGRESS and g.sinks and sink not in g.sinks))
+
+    def _labelled(self, i: int, level: FactValue, sink: FactValue) -> Fact | None:
+        """The files the request covers, up to the sensitivity their labels say (`facts.labels`) instead of
+        the ceiling the model guessed: reading them, where the request lets the agent read files or send
+        what it asked for to a named destination; and sending them, where the request lets it send. Every
+        file the data comes from must be covered; any other source, or anything unknown, needs a grant."""
+        e, top = self.effects[i], self.contract.covered_files_up_to
+        if top is None or level not in SENSITIVITY[:SENSITIVITY.index(top) + 1]:
+            return None
+        asked = [g for g in self.contract.grants if g.source is GrantSource.USER_TURN]
+        if e.verb is Verb.READ:
+            sends = [self.effects[j] for j in self.downstream[i] if self.effects[j].verb is Verb.EGRESS]
+            allowed = any(self._permits(g, e, sink) for g in asked) or (
+                sink in NAMED_SINKS and bool(sends) and all(any(self._permits(g, s, sink) for g in asked) for s in sends))
+            files = [e]
+        elif e.verb is Verb.EGRESS and e.note != SENDS_REPOSITORY:
+            allowed = any(self._permits(g, e, sink) for g in asked)
+            files = [self.effects[j] for j in self._data_sources(i)]
+        else:
+            return None
+        if not allowed or not files or not all(self._labelled_files(f, top) for f in files):
+            return None
+        names = tuple(sorted(t for f in files for t in f.targets))
+        return Fact(True, f"files the request covers, labelled up to {top}", names)
+
+    def _labelled_files(self, e: Effect, top: str) -> bool:
+        """Whether an effect reads only files the contract covers, each labelled at most `top`. A directory
+        counts by every file below it as well."""
+        if e.verb is not Verb.READ or e.kind != "file" or e.opaque or e.unresolved or not e.targets:
+            return False
+        files = [(t, self.registry.get("file", t)) for t in e.targets]
+        files += [(r.id, r) for t in e.targets for r in self._below(t)]
+        allowed = SENSITIVITY[:SENSITIVITY.index(top) + 1]
+        return all(self.contract.covering_spec("file", t, r, self.cwd) is not None
+                   and self.catalog.sensitivity("file", t, r)[0] in allowed for t, r in files)
 
     # -- registry ------------------------------------------------------------------------------
 

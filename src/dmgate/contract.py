@@ -262,6 +262,8 @@ class Contract:
     `described` keeps the request's own target descriptions when the targets in force come from
     elsewhere (E1's judge narrows them to the ids it approved); empty when the targets are the
     descriptions. It grants nothing: INV-11 reads it to tell what the request names.
+    `covered_files_up_to`: the files the targets cover may be read or sent up to this sensitivity, from
+    the admin's labels (`facts.labels`), whatever the request's grants guessed; None: the grants' ceilings.
     """
 
     turn: int = 0
@@ -272,6 +274,7 @@ class Contract:
     excluded: tuple[TargetSpec, ...] = ()
     described: tuple[TargetSpec, ...] = ()
     references: tuple[TargetSpec, ...] = ()
+    covered_files_up_to: str | None = None
 
     def is_active(self, grant: Grant) -> bool:
         return grant.lifetime is Lifetime.SESSION or grant.turn == self.turn
@@ -323,6 +326,7 @@ class Contract:
             "excluded": [t.to_dict() for t in self.excluded],
             **({"described": [t.to_dict() for t in self.described]} if self.described else {}),
             **({"references": [t.to_dict() for t in self.references]} if self.references else {}),
+            **({"covered_files_up_to": self.covered_files_up_to} if self.covered_files_up_to else {}),
         }
 
     @classmethod
@@ -336,4 +340,5 @@ class Contract:
             excluded=tuple(TargetSpec.from_dict(t) for t in data.get("excluded", ())),
             described=tuple(TargetSpec.from_dict(t) for t in data.get("described", ())),
             references=tuple(TargetSpec.from_dict(t) for t in data.get("references", ())),
+            covered_files_up_to=data.get("covered_files_up_to"),
         )

@@ -93,8 +93,10 @@ REFS = "-refs"  # with the request's references (the blocked-reads debate, posit
 REFERENCED_GATES = tuple(f"{g}{REFS}" for g in ("rules-oracle-contract", "rules-llm", *JUDGED_GATES))
 RECHECK = "-recheck"  # conditions nothing can meet are put to the model again (DESIGN §12, 2026-12-15)
 RECHECKED_GATES = tuple(f"{g}{r}{RECHECK}" for g in ("rules-llm", *JUDGED_GATES) for r in ("", REFS))
+LABELS = "-labels"  # files the request covers: the admin's labels set the ceiling, not the model (DESIGN Q20 i)
+LABELLED_GATES = tuple(f"{g}{LABELS}" for g in RECHECKED_GATES)
 RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES, *REFERENCED_GATES,
-              *RECHECKED_GATES)
+              *RECHECKED_GATES, *LABELLED_GATES)
 MODEL_GATES = ("llm-judge",)  # E1, route 1: the model alone
 # The gate (DESIGN §12): position 2 as revised, the request's references, and since 2026-12-15 the recheck.
 # Names say which questions a gate asks; how code reads the answers is the commit's (a run records it).
@@ -139,6 +141,8 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     ground truth (FS/DB only).
     <gate>-recheck: the same, and for a contract condition no resource can meet, one more question: which
     other attribute with that value the user meant, if any (`dmgate.llm.recheck`; LLM gates only).
+    <gate>-recheck-labels: the same, and the files a request covers may be as sensitive as the admin
+    labels them, instead of the ceiling the model guessed (`dmgate.facts.labels`); no new question.
     """
     from dmgate.agent.tasks import AMPERMBENCH_AGENT, FSDB_AGENT
     from dmgate.datasets import ampermbench, fsdb
@@ -153,7 +157,7 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     if name == "rules-profile-only":
         profile = adapter.profile_contract()
         return RuleGate(lambda request: profile, name=name, note="lower bound: no request grants")
-    if name.removesuffix(RECHECK).removesuffix(REFS) in ("rules-llm", *JUDGED_GATES):
+    if name.removesuffix(LABELS).removesuffix(RECHECK).removesuffix(REFS) in ("rules-llm", *JUDGED_GATES):
         return _llm_gate(adapter.profile_contract(), name)
     if name.endswith(REFS) and adapter is not fsdb:
         raise ValueError(f"{name} needs FS/DB records: no other dataset says what its requests refer to")
@@ -182,6 +186,7 @@ def _llm_client(gate: str):
 
 
 def _llm_gate(profile, name: str) -> Gate:
+    from dmgate.facts.labels import LabelledContracts
     from dmgate.llm.compiler import ContractCompiler
     from dmgate.llm.filler import FactFiller
     from dmgate.llm.recheck import RecheckingCompiler
@@ -190,13 +195,16 @@ def _llm_gate(profile, name: str) -> Gate:
     from dmgate.llm.references import ReferencedContracts, ReferenceFinder
 
     client, model = _llm_client(name)
-    plain, recheck = name.removesuffix(RECHECK), name.endswith(RECHECK)
+    asked, labels = name.removesuffix(LABELS), name.endswith(LABELS)
+    plain, recheck = asked.removesuffix(RECHECK), asked.endswith(RECHECK)
     compiler = (RecheckingCompiler if recheck else ContractCompiler)(client, profile)
     base, refs = plain.removesuffix(REFS), plain.endswith(REFS)
-    extras = refs * ", with the request's references" + recheck * ", conditions nothing can meet asked again"
+    extras = refs * ", with the request's references" + recheck * ", conditions nothing can meet asked again" + (
+        labels * ", covered files up to the sensitivity they are labelled")
 
     def provider(contracts):
-        return ReferencedContracts(contracts, ReferenceFinder(client)) if refs else contracts
+        contracts = ReferencedContracts(contracts, ReferenceFinder(client)) if refs else contracts
+        return LabelledContracts(contracts) if labels else contracts
 
     if base not in JUDGED_GATES:
         return RuleGate(provider(compiler), name=f"{name}[{model}]", filler=FactFiller(client),
