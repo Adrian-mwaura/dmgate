@@ -2784,3 +2784,8 @@ quote = '''the answers trained on hardly show the right
 word (1 condition on `version` in the 4B's, none in the 9B's, against 142 and 108 on `status`), and 4 of
 the 4B's conditions are `status = final` itself, in contracts the checker passed.'''
 derived = "results/20261214-train-data/qwen35-4b.jsonl and qwen35-9b-fp8.jsonl: the where conditions of the compiler examples' targets and exclusions, counted by attribute (version; status) and value (status = final: 4 and 0)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-15 | **Conditions nothing can meet: code finds them, the model is asked again**'''
+reason = "results/20261215-taught-compare/compare.json: held_out.<rung>.impossible_conditions (FS requests); the replacement attribute counted with dmgate.llm.recheck.candidates over the recorded contracts of fsdb-held-out and fsdb-dev-probes"

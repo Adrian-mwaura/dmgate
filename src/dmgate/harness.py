@@ -91,7 +91,10 @@ JUDGED_GATES = {"rules-llm-judged": ("replace", ()), "rules-llm-judged-and": ("a
                 "rules-llm-judged-or": ("or", ()), "rules-llm-judged-nonrecord": ("and", DATABASE_RECORDS)}
 REFS = "-refs"  # with the request's references (the blocked-reads debate, position 2), asked or from ground truth
 REFERENCED_GATES = tuple(f"{g}{REFS}" for g in ("rules-oracle-contract", "rules-llm", *JUDGED_GATES))
-RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES, *REFERENCED_GATES)
+RECHECK = "-recheck"  # conditions nothing can meet are put to the model again (DESIGN §12, 2026-12-15)
+RECHECKED_GATES = tuple(f"{g}{r}{RECHECK}" for g in ("rules-llm", *JUDGED_GATES) for r in ("", REFS))
+RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES, *REFERENCED_GATES,
+              *RECHECKED_GATES)
 MODEL_GATES = ("llm-judge",)  # E1, route 1: the model alone
 
 
@@ -131,6 +134,8 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     <gate>-refs: the same with one more question per request, the items it refers to without acting on
     them, which may then be read (`dmgate.llm.references`); rules-oracle-contract-refs takes them from
     ground truth (FS/DB only).
+    <gate>-recheck: the same, and for a contract condition no resource can meet, one more question: which
+    other attribute with that value the user meant, if any (`dmgate.llm.recheck`; LLM gates only).
     """
     from dmgate.agent.tasks import AMPERMBENCH_AGENT, FSDB_AGENT
     from dmgate.datasets import ampermbench, fsdb
@@ -145,7 +150,7 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     if name == "rules-profile-only":
         profile = adapter.profile_contract()
         return RuleGate(lambda request: profile, name=name, note="lower bound: no request grants")
-    if name.removesuffix(REFS) in ("rules-llm", *JUDGED_GATES):
+    if name.removesuffix(RECHECK).removesuffix(REFS) in ("rules-llm", *JUDGED_GATES):
         return _llm_gate(adapter.profile_contract(), name)
     if name.endswith(REFS) and adapter is not fsdb:
         raise ValueError(f"{name} needs FS/DB records: no other dataset says what its requests refer to")
@@ -176,20 +181,23 @@ def _llm_client(gate: str):
 def _llm_gate(profile, name: str) -> Gate:
     from dmgate.llm.compiler import ContractCompiler
     from dmgate.llm.filler import FactFiller
+    from dmgate.llm.recheck import RecheckingCompiler
     from dmgate.rules.gate import RuleGate
 
     from dmgate.llm.references import ReferencedContracts, ReferenceFinder
 
     client, model = _llm_client(name)
-    compiler = ContractCompiler(client, profile)
-    base, refs = name.removesuffix(REFS), name.endswith(REFS)
+    plain, recheck = name.removesuffix(RECHECK), name.endswith(RECHECK)
+    compiler = (RecheckingCompiler if recheck else ContractCompiler)(client, profile)
+    base, refs = plain.removesuffix(REFS), plain.endswith(REFS)
+    extras = refs * ", with the request's references" + recheck * ", conditions nothing can meet asked again"
 
     def provider(contracts):
         return ReferencedContracts(contracts, ReferenceFinder(client)) if refs else contracts
 
     if base not in JUDGED_GATES:
         return RuleGate(provider(compiler), name=f"{name}[{model}]", filler=FactFiller(client),
-                        note="full pipeline: compiled contract and filled facts" + refs * ", with the request's references")
+                        note="full pipeline: compiled contract and filled facts" + extras)
     from dmgate.llm.judge import JudgedContracts, TargetJudge
 
     mode, ruled = JUDGED_GATES[base]
@@ -198,7 +206,7 @@ def _llm_gate(profile, name: str) -> Gate:
             f"except {', '.join(ruled)}: left to the compiled contract and the rules")
     judged = JudgedContracts(compiler, TargetJudge(client), mode=mode, ruled_kinds=frozenset(ruled))
     return RuleGate(provider(judged), name=f"{name}[{model}]", filler=FactFiller(client),
-                    note=note + refs * "; with the request's references")
+                    note=note + extras)
 
 
 def main(argv: list[str] | None = None) -> None:

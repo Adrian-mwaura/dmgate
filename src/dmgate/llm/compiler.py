@@ -381,10 +381,11 @@ class Compiled:
     output: dict[str, Any] | None
     model: str
     prompt_version: str = PROMPT_VERSION
+    rechecks: tuple[dict[str, Any], ...] = ()  # conditions nothing can meet, and what became of them
 
     def trace(self) -> dict[str, Any]:
         return {"model": self.model, "prompt_version": self.prompt_version, "output": self.output,
-                "notes": list(self.notes)}
+                "notes": list(self.notes), **({"rechecks": list(self.rechecks)} if self.rechecks else {})}
 
 
 @dataclass
@@ -409,11 +410,17 @@ class ContractCompiler:
                 compiled = Compiled(replace(self.profile, turn=len(turns) - 1),
                                     ("invalid compiler output: profile only (fails closed)",), None, completion.model)
             else:
-                contract, notes = to_contract(output, turns, self.profile,
+                revised, rechecks = self.revise(output, turns, environment)
+                contract, notes = to_contract(revised, turns, self.profile,
                                               Catalog.from_environment(environment).kind_columns)
-                compiled = Compiled(contract, tuple(notes), output, completion.model)
+                compiled = Compiled(contract, tuple(notes), output, completion.model, rechecks=rechecks)
             self._cache[key] = compiled
         return self._cache[key]
+
+    def revise(self, output: dict[str, Any], turns: list[str],
+               environment: Mapping[str, Any]) -> tuple[dict[str, Any], tuple[dict[str, Any], ...]]:
+        """The answer the contract is built from; `recheck.RecheckingCompiler` asks about some conditions."""
+        return output, ()
 
     def __call__(self, request: GateInput) -> Contract:
         return self.compile(request.context, request.environment).contract
