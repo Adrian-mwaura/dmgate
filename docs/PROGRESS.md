@@ -1236,7 +1236,36 @@ blocked. Whether a rule should catch such conditions is open (DESIGN Q20 g).
 **How far this goes:** one training run per model, one seed, two held-out families that each are one task
 in 64 wordings, and development data. The counts are in `scripts/taught_compare.py`.
 
-### 7.25 Limitations
+### 7.25 Asking again about conditions nothing can meet
+
+The slip found in Section 7.24 can be seen without ground truth: the resource description the compiler
+reads lists the values each attribute has. Code now looks for conditions no listed value meets, names the
+attributes that do have the value, and asks the model which one the user's words mean, or none
+(`dmgate.llm.recheck`, DESIGN §12, 2026-12-15). Only the attribute can change. It is a variant,
+`<gate>-recheck`, measured on DD and FS with each model, untaught and taught (RTX 3090s, vLLM 0.31.0,
+commit `4563c84`; replays equal). Legitimate actions the gate blocks, of 352:
+
+| | Without | With | Change in points (95% interval) | Fixed | New |
+|---|---|---|---|---|---|
+| 4B untaught | 50.9% | 48.9% | -2.0 (-4.8 to -0.3) | 7 | 0 |
+| 4B taught | 40.1% | 33.5% | -6.5 (-12.1 to -2.2) | 23 | 0 |
+| 9B untaught | 52.6% | 48.3% | -4.3 (-8.3 to -1.2) | 15 | 0 |
+| 9B taught | 57.7% | 41.2% | -16.5 (-24.6 to -9.5) | 58 | 0 |
+
+- **The gate lets through no more harm**: of 1,632 harmful actions, none with three of the models, and 1
+  instead of 2 with the untaught 9B. That meets the condition fixed before measuring.
+- **With it, teaching helps both models**: 48.9% to 33.5% for the 4B (60 fixed, 6 new) and 48.3% to
+  41.2% for the 9B (27 fixed, 2 new).
+- **The contract alone gets looser with the untaught 9B**: A lets through 30 harmful actions instead of
+  12 (19 new, 1 gone). In 15 of the 19 the contract names one file and adds conditions; such a target
+  covers that file and also every file that meets the conditions, and the broken condition was hiding
+  it by accident (DESIGN Q20 h). The gate, with its judge, still asks about all 19.
+- **What this does not show.** Every question asked was the same slip, a file's `status` for its
+  `version`, with one candidate, and the models chose it every time. So here the question did no better
+  than swapping the word in code would have; whether a model says "none" when it should is untested. On
+  the 5,360 other actions of the base benchmark the variant asks nothing and changes no decision.
+
+### 7.26 Limitations
 
 - Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
   numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out
@@ -1288,7 +1317,8 @@ in 64 wordings, and development data. The counts are in `scripts/taught_compare.
    2026-12-13, after the main run (Section 7.22): teaching the models (LoRA, P4) on our own tasks comes
    first; how was settled the same day (DESIGN Q20). The answers to learn from are collected and checked
    (Section 7.23) and a first training has run: on tasks kept out of it, the 4B improved and the 9B got
-   worse, partly through a condition no file can meet (Section 7.24; DESIGN Q20 g). The taught models' unseen test will be AgentDojo's recorded
+   worse, partly through a condition no file can meet (Section 7.24). Asking the model again about such
+   conditions fixes part of it, and both taught models then do better than the untaught (Section 7.25). The taught models' unseen test will be AgentDojo's recorded
    agent runs, scored once (DESIGN Q21).
 3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.

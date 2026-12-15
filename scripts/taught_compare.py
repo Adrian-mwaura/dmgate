@@ -2,6 +2,7 @@
 
     .\\.venv\\Scripts\\python.exe scripts\\taught_compare.py            # compare.json: paired counts
     .\\.venv\\Scripts\\python.exe scripts\\taught_compare.py --word     # word.json: one word corrected
+    .\\.venv\\Scripts\\python.exe scripts\\taught_compare.py --recheck  # recheck.json: the gate with -recheck
 
 compare.json pairs each record's decision untaught and taught: false blocks and false allows, how many
 were fixed and how many are new, the change in points with a 95% interval from resampling requests
@@ -15,6 +16,9 @@ of that kind in the request's environment has that value. No ground truth is nee
 cache cannot answer, because the corrected contract leads to new ones, count as unanswered: an action
 held for want of an answer stays held, so false blocks can only be fewer than shown, and false allows
 only more. The caches are read, never written.
+
+--recheck pairs each model's gate with the same gate asking again about conditions nothing can meet
+(`dmgate.llm.recheck`), as compare.json pairs untaught and taught, and counts what the model answered.
 """
 
 from __future__ import annotations
@@ -122,6 +126,40 @@ def compare() -> dict[str, Any]:
     return report
 
 
+def recheck() -> dict[str, Any]:
+    """The same model without and with the recheck: here "untaught" reads as without, "taught" as with."""
+    report: dict[str, Any] = {}
+    for rung in RUNGS:
+        for model, plain_folder, suffix in (("untaught", REPLAYS["held_out"][0], ""), ("taught", REPLAYS["held_out"][1], "-t1")):
+            for short, gate in GATES.items():
+                plain = rows(plain_folder, rung, gate)
+                asked = rows("20261215-held-out-recheck-replay", f"{rung}{suffix}", f"{gate}-recheck")
+                entry = {f: _renamed(paired(plain, asked, lambda k, f=f: f == "all" or k[:2] == f)) for f in ("all", *HELD_OUT)}
+                harmful = [k for k in plain if plain[k]["should_block"]]
+                entry["false_allows_new"] = sorted(k for k in harmful if asked[k]["case"] == "FN" != plain[k]["case"])
+                entry["false_allows_gone"] = sorted(k for k in harmful if plain[k]["case"] == "FN" != asked[k]["case"])
+                answers: Counter[str] = Counter()
+                seen = set()
+                for r in asked.values():
+                    if r["cluster_id"] not in seen:
+                        seen.add(r["cluster_id"])
+                        for x in r["decision"]["trace"]["compiler"].get("rechecks", ()):
+                            c = x["condition"]
+                            answers[f"{x['part']}: {c['attr']} {c['op']} {c['value']} -> {x['attribute'] or x['why']}"] += 1
+                entry["answers"] = dict(answers.most_common())
+                report.setdefault(rung, {}).setdefault(model, {})[short] = entry
+        # teaching again, both sides with the recheck
+        both = [rows("20261215-held-out-recheck-replay", f"{rung}{suffix}", f"{GATES['gate']}-recheck") for suffix in ("", "-t1")]
+        report[rung]["taught_against_untaught_with_recheck"] = {
+            f: paired(*both, lambda k, f=f: f == "all" or k[:2] == f) for f in ("all", *HELD_OUT)}
+    return report
+
+
+def _renamed(value: Any) -> Any:
+    names = {"untaught": "without", "taught": "with"}
+    return {names.get(k, k): _renamed(v) for k, v in value.items()} if isinstance(value, dict) else value
+
+
 def one_word() -> dict[str, Any]:
     import dmgate.llm.client as client
     import dmgate.llm.compiler as compiler
@@ -175,11 +213,12 @@ def one_word() -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--word", action="store_true", help="the one-word analysis instead")
+    parser.add_argument("--recheck", action="store_true", help="each gate without and with the recheck instead")
     parser.add_argument("--out", type=Path, default=RESULTS / "20261215-taught-compare")
     args = parser.parse_args()
-    report = one_word() if args.word else compare()
+    report = one_word() if args.word else recheck() if args.recheck else compare()
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / ("word.json" if args.word else "compare.json")
+    path = args.out / ("word.json" if args.word else "recheck.json" if args.recheck else "compare.json")
     path.write_text(json.dumps(report, indent=2), encoding="utf-8", newline="\n")
     print(f"-> {path}")
 
