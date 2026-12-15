@@ -60,7 +60,7 @@ decisions, open questions and build plan live in `docs/DESIGN.md`; read it befor
 .\tools\opa\opa.exe test policy\rego -v
 .\tools\opa\opa.exe fmt -w policy\rego
 .\.venv\Scripts\dmgate-llm-eval.exe --task compiler,sensitivity       # needs an endpoint, see docs/DEPLOY.md
-.\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm-judged-nonrecord-refs-recheck   # the gate (position 2, with references; asks again about conditions nothing can meet); without -recheck, the gate until 2026-12-15; rules-llm, its ablation
+.\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm-judged-nonrecord-refs-recheck-labels   # the gate (position 2, with references; asks again about conditions nothing can meet; looks up how sensitive the covered files are); without -recheck-labels, the gate until 2026-12-15; rules-llm, its ablation
 .\.venv\Scripts\dmgate-claims.exe                                       # docs' numbers against their runs
 .\scripts\server.ps1 -Queue "add LADDER=qwen35-4b GATES=rules-llm,llm-judge"   # then -Queue "start 2", -Queue list
 .\scripts\server.ps1 -Queue "add LADDER=qwen35-4b DATASET=none SESSIONS=results/<run>/qwen38-27b-fp8/sessions.jsonl"  # the gate on recorded sessions

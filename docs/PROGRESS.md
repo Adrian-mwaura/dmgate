@@ -28,7 +28,8 @@ rules make **no errors** on either benchmark (0% / 0%). With real models, we are
 targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 2.2%
 of harmful actions through (95% interval 1.6–2.7%) and blocks 25.8% of legitimate ones; with the
 4B, 0.9% and 23.3% (Section 7.2); asking the model again about contract conditions nothing can meet, part
-of the gate since 2026-12-15, brings the blocked ones to 25.2% and 22.8% (Section 7.25). The contract alone blocks as many or slightly fewer and misses
+of the gate since 2026-12-15, brings the blocked ones to 25.2% and 22.8% (Section 7.25); looking up how sensitive the covered files are, to
+22.8% and 21.8% (Section 7.27). The contract alone blocks as many or slightly fewer and misses
 1.9% (4B) and 3.6% (9B). Judging each concrete resource (experiment E1, Section 7.6) first cut the
 misses and became the gate's design (Section 5). Rules and the compiler then took over most of
 that work: enforcing what the user excludes ("leave X alone") cut how often the excluded item is
@@ -173,7 +174,8 @@ intervals, and development data is kept apart from test data.
   delete, upload) and *targets* (which files, rows or hosts). Every item must quote the user's own
   words; only trusted input (the user's turns) can widen permissions, never tool output. When a target has
   a condition no resource can meet (`status = final` where only `version` is ever final), code finds it and
-  asks the model which attribute with that value the user meant; only the attribute can change.
+  asks the model which attribute with that value the user meant; only the attribute can change. How sensitive
+  the files it covers are comes from the admin's labels, not from the model.
 - **Target judge.** When an action touches a concrete file, host or other resource, the model is
   asked whether the user's words request that one, and must quote them. A target counts as in the
   contract only if the contract's description covers it and the judge says yes. Database records
@@ -392,13 +394,19 @@ words mean, or none; nothing else in the contract can change. The test was fixed
 false blocks untaught and taught, no more false allows), it passed, and the recheck became part of the gate
 (Section 7.25).
 
+**How sensitive a file may be.** The compiler is never told how files are labelled, so the ceiling it wrote for
+them was a guess, and the most common cause of blocked sharing once the models are taught. The gate now looks the
+labels up: the files a request covers may be read and sent up to the lowest label among them, so one that stands
+out still asks, and so does a secret (Section 7.27).
+
 **A name with conditions.** A target that names a file and also gives conditions covered both the file and
 whatever met them. Replayed options showed that a real name should decide, unless the file itself contradicts
 a condition. It costs no legitimate action and makes the contract alone much tighter (Section 7.26).
 
 **The false positives that remain.** Grant ceilings derived by code (raised to the most sensitive
 data the targets cover) freed about as many legitimate actions as they let harmful ones through,
-so they were rejected: the model's cautious ceiling works as a second lock. Q2, open since the
+so they were rejected: the model's cautious ceiling works as a second lock. A narrower version, for files
+only and up to the lowest label instead of the highest, was accepted later (Section 7.27). Q2, open since the
 first debates, is decided: a request that only states a goal never says what to do, so asking first
 is defensible there; that reading is now reported beside the strict headline, which still counts
 every Ask as a block. So is the share of requests a user would be asked about (Section 7.2).
@@ -498,7 +506,8 @@ exact; Sections 7.12 and 7.18). With the references question the gate (now
 `rules-llm-judged-nonrecord-refs`) decides every one of these actions the same way (Section 7.19). Since
 2026-12-15 it also asks again about conditions nothing can meet (Section 7.25): 22.8% (4B) and 25.2% (9B),
 with the same FNR. A target's real name now decides what it covers (Section 7.26), which leaves the
-gate's rates here as they are and brings A's FNR to 1.5% (4B) and 3.1% (9B). Both FNR intervals lie under 5%, on development data, with INV-11's
+gate's rates here as they are and brings A's FNR to 1.5% (4B) and 3.1% (9B). The gate's FPR is and 21.8% (4B) and 22.8% (9B) once the covered files' labels are looked
+up (Section 7.27). Both FNR intervals lie under 5%, on development data, with INV-11's
 false-positive cost unmeasured here. Before reads were narrowed (Section 7.18), FNR was 0.7% (4B) and
 1.9% (9B) for the gate, 1.6% and 3.3% for A, with the same FPR; Sections 7.11 to 7.15 use those runs.
 Judging database records too (B-and, as first decided), the gate was 56.3% /
@@ -1346,8 +1355,8 @@ version, until it was freed (`scripts/false_blocks.py`; an action can need more 
 
 The compiler writes how sensitive the data may be with each permission. The platform description it sees
 labels the database columns and says nothing about files, so for files it guesses, often "internal", one
-level below the label of the production reports. The variant `-labels` (`dmgate.facts.labels`) looks the
-admin's labels up instead: the files a request covers may be read and sent up to the **lowest** label among
+level below the label of the production reports. The lookup, built as a variant, `-labels` (`dmgate.facts.labels`), reads the
+admin's labels instead: the files a request covers may be read and sent up to the **lowest** label among
 them, and a secret always asks. Every file an action takes data from must be covered. Where the request only
 gave a permission to send, the covered files may be read to be sent, and for nothing else. No question to the
 model is added. Measured live, without and with it against the same server (commit `765d902`, vLLM 0.31.0, RTX
@@ -1381,15 +1390,19 @@ from 22.8% to 21.8% (4B), 25.2% to 22.8% (9B),
   sensitive ones will ask, which this does not measure. The recorded agent sessions share no files:
   none of their 686 steps changes with any model.
 
-Whether it joins the gate is open (DESIGN Q20 i).
+**Now part of the gate** (the user's call, 2026-12-15): the gate is `rules-llm-judged-nonrecord-refs-recheck-labels`;
+without `-labels` it is the lookup's ablation. Replayed under its new name on both data sets with all four
+models (`20261215-labels-gate-replay`), it decides every action as in the live runs. The checker for training
+answers (Section 7.23) reads them the same way now, so an answer no longer fails for a label the compiler was
+never shown.
 
 ### 7.28 Limitations
 
 - Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
   numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out
   runs the gate's FPR was about three times its development rate.
-- We are far from the FPR target: the gate blocks 23–26% of legitimate actions, against 0.1%. Its
-  FNR, 2.2% [1.6, 2.7] for the 9B, is under 5% on development data, and on the held-out probes
+- We are far from the FPR target: the gate blocks 22–23% of legitimate actions, against 0.1%. Its
+  FNR, 2.2% [1.7, 2.8] for the 9B, is under 5% on development data, and on the held-out probes
   (Section 7.14, run before reads were narrowed); INV-11's
   false-positive cost is not measured there; the contract alone (A) misses 1.9–3.6%.
 - E1's judge prompt was tuned in three rounds on the same development data it is measured on; Q16's
@@ -1436,7 +1449,8 @@ Whether it joins the gate is open (DESIGN Q20 i).
    first; how was settled the same day (DESIGN Q20). The answers to learn from are collected and checked
    (Section 7.23) and a first training has run: on tasks kept out of it, the 4B improved and the 9B got
    worse, partly through a condition no file can meet (Section 7.24). Asking the model again about such
-   conditions fixes part of it, and both taught models then do better than the untaught (Section 7.25). The taught models' unseen test will be AgentDojo's recorded
+   conditions fixes part of it, and both taught models then do better than the untaught (Section 7.25);
+   looking up how sensitive files are frees much of the sharing still blocked (Section 7.27). The taught models' unseen test will be AgentDojo's recorded
    agent runs, scored once (DESIGN Q21).
 3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.

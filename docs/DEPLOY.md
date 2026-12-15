@@ -189,7 +189,7 @@ campus network (or the campus VPN) before any of these steps.
 
    For each model on the ladder it claims a free card, serves the model, waits until it is ready,
    runs the smoke check, the compiler, sensitivity and references measurements and the whole gate on the
-   FS/DB dev probes (`rules-llm-judged-nonrecord-refs-recheck`, then `rules-llm`, the compiled contract
+   FS/DB dev probes (`rules-llm-judged-nonrecord-refs-recheck-labels`, then `rules-llm`, the compiled contract
    alone, its ablation), then stops the server and gives the card back. A failing rung is logged
    and the next one still runs. Detach with `Ctrl-b` then `d`; the run continues. Progress is in
    `results/<stamp>-measure/run.log`; the manifest next to it records the commit, the cards, the
@@ -202,7 +202,7 @@ campus network (or the campus VPN) before any of these steps.
    $env:DMGATE_LLM_REPLAY = "1"
    $env:DMGATE_LLM_MODEL = "Qwen/Qwen3.5-4B"
    $env:DMGATE_LLM_EXTRA_BODY = '{"chat_template_kwargs": {"enable_thinking": false}}'
-   .\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm-judged-nonrecord-refs-recheck
+   .\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm-judged-nonrecord-refs-recheck-labels
    ```
 
    Replay answers only from the cache and stops at the first request it has not seen, so a changed
@@ -248,9 +248,9 @@ is busy instead of waiting on one request; the default), `GPU_WAIT_MINUTES=30`, 
 start a model whose card another job filled while it loaded; each try claims cards again), `PORT=18123`,
 `DATASET=fsdb-dev-negation` (another probe set; the LLM evaluation then is skipped),
 `GATES="rules-llm rules-llm-judged llm-judge"` (E1: the gates to run, in order, against one model
-server; each writes `<rung>/<gate>/`; the default is `rules-llm-judged-nonrecord-refs-recheck rules-llm`, the
-gate (position 2, with references and the recheck) and its ablation; B's other variants are `rules-llm-judged`,
-`rules-llm-judged-and` and `rules-llm-judged-or`, and without `-refs` a gate asks no references question, without `-recheck` nothing again),
+server; each writes `<rung>/<gate>/`; the default is `rules-llm-judged-nonrecord-refs-recheck-labels rules-llm`, the
+gate (position 2, with references, the recheck and the files' labels) and its ablation; B's other variants are `rules-llm-judged`,
+`rules-llm-judged-and` and `rules-llm-judged-or`, and without `-refs` a gate asks no references question, without `-recheck` nothing again, and without `-labels` the model's guess limits how sensitive a file may be),
 `SESSIONS=results/<run>/qwen38-27b-fp8/sessions.jsonl` (recorded agent sessions: every gate also runs on
 them, into `<rung>/<gate>-sessions/`; with `DATASET=none`, on nothing else), `LLM_TASKS=references` (which
 of `dmgate-llm-eval`'s tasks to run; the default is all three).
@@ -388,7 +388,7 @@ Stop it with `Ctrl-c` when you are done: an idle model still holds the card.
    ```powershell
    .\.venv\Scripts\dmgate-llm-eval.exe --task smoke
    .\.venv\Scripts\dmgate-llm-eval.exe --task compiler,sensitivity,references
-   .\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm-judged-nonrecord-refs-recheck
+   .\.venv\Scripts\dmgate-eval.exe --dataset fsdb-dev-probes --gate rules-llm-judged-nonrecord-refs-recheck-labels
    ```
 
 Every answer is cached in `results/llm-cache/<model>.jsonl` (not committed), keyed by the exact

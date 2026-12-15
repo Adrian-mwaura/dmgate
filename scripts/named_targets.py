@@ -35,10 +35,12 @@ from typing import Any
 
 from dmgate.contract import _MISSING, Condition, TargetSpec, _lookup, absolute
 from dmgate.effects import Registry
-from dmgate.harness import GATE, load_dataset, make_gate
+from dmgate.harness import load_dataset, make_gate
 from dmgate.llm import compiler
 from dmgate.llm.client import LLMError
 from dmgate.scoring import score
+
+GATE = "rules-llm-judged-nonrecord-refs-recheck"  # the gate when this was measured (before -labels)
 
 OUT = Path("results/20261215-named-targets")
 MODELS = {"4b": "Qwen/Qwen3.5-4B", "4b-t1": "Qwen/Qwen3.5-4B-dmgate-t1",

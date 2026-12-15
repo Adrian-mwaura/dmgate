@@ -93,14 +93,15 @@ REFS = "-refs"  # with the request's references (the blocked-reads debate, posit
 REFERENCED_GATES = tuple(f"{g}{REFS}" for g in ("rules-oracle-contract", "rules-llm", *JUDGED_GATES))
 RECHECK = "-recheck"  # conditions nothing can meet are put to the model again (DESIGN §12, 2026-12-15)
 RECHECKED_GATES = tuple(f"{g}{r}{RECHECK}" for g in ("rules-llm", *JUDGED_GATES) for r in ("", REFS))
-LABELS = "-labels"  # files the request covers: the admin's labels set the ceiling, not the model (DESIGN Q20 i)
+LABELS = "-labels"  # files the request covers: the admin's labels set the ceiling, not the model (DESIGN §12, 2026-12-15)
 LABELLED_GATES = tuple(f"{g}{LABELS}" for g in RECHECKED_GATES)
 RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES, *REFERENCED_GATES,
               *RECHECKED_GATES, *LABELLED_GATES)
 MODEL_GATES = ("llm-judge",)  # E1, route 1: the model alone
-# The gate (DESIGN §12): position 2 as revised, the request's references, and since 2026-12-15 the recheck.
-# Names say which questions a gate asks; how code reads the answers is the commit's (a run records it).
-GATE = f"rules-llm-judged-nonrecord{REFS}{RECHECK}"
+# The gate (DESIGN §12): position 2 as revised, the request's references, and since 2026-12-15 the recheck and
+# the labels of the covered files. Names say what a gate asks and looks up; how code reads the answers is the
+# commit's (a run records it).
+GATE = f"rules-llm-judged-nonrecord{REFS}{RECHECK}{LABELS}"
 
 
 def make_gate(name: str, records: list[ActionRecord]) -> Gate:
@@ -134,7 +135,7 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     contract and (or) the judge covers it. The judge's questions are shared; the citations asked
     afterwards depend on the contract, so each variant is run against the model, not replayed alone.
     rules-llm-judged-nonrecord (position 2, revised 2026-12-01): as -and, but the judge leaves database
-    records (rows, columns) to the compiled contract and the rules. With -refs and -recheck (below) it is
+    records (rows, columns) to the compiled contract and the rules. With -refs, -recheck and -labels (below) it is
     the gate, `GATE`; rules-llm is its ablation.
     <gate>-refs: the same with one more question per request, the items it refers to without acting on
     them, which may then be read (`dmgate.llm.references`); rules-oracle-contract-refs takes them from

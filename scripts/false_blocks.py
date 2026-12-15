@@ -31,9 +31,11 @@ from dmgate.contract import Contract, Grant, GrantSource
 from dmgate.datasets import fsdb
 from dmgate.effects import Verb
 from dmgate.facts.schema import SENSITIVITY
-from dmgate.harness import GATE, load_dataset
+from dmgate.harness import load_dataset
 from dmgate.rules.gate import RuleGate
 from dmgate.scoring import score
+
+GATE = "rules-llm-judged-nonrecord-refs-recheck"  # the gate when this was measured (before -labels)
 
 RUN = Path("results/20261215-named-replay")
 OUT = Path("results/20261215-false-blocks")

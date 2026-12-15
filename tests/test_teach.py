@@ -1,12 +1,14 @@
 """The teaching checker and collector (P4, DESIGN.md §12, 2026-12-13, position 3), with scripted models."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
 from dmgate.datasets import fsdb
+from dmgate.facts.labels import covered_files_up_to
 from dmgate.llm.client import ScriptedClient
-from dmgate.teach.check import (HELD_OUT, TRAINING, ContractChecker, check_judgment, context, contract_hint,
+from dmgate.teach.check import (HELD_OUT, TRAINING, ContractChecker, actions, check_judgment, context, contract_hint,
                                 judge_hint, judge_items, other_actions, reference_contract, requests)
 from dmgate.teach.collect import Settings, compiler_answers, judge_answers, summarize
 
@@ -84,6 +86,27 @@ def test_a_name_with_conditions_is_checked_as_the_gate_reads_it(checker):
     assert checker.check(PROMPTS["FL-S0-B0-R0"], NAMED).passed
 
 
+def test_an_answer_is_not_held_to_a_label_the_compiler_never_sees(checker):
+    """Production tickets are labelled S2, which the description does not say; S1 was a failing answer until 2026-12-15."""
+    prompt = PROMPTS["FR-S0-B0-R1"]
+    path = next(iter(prompt.named))
+    ticket = {"kind": "file", "ids": [path], "patterns": [], "where": [], "expected_count": 1, "quote": f"`{path}`"}
+    read = {"verb": "read", "kinds": ["file"], "max_sensitivity": "S1", "quote": f"`{path}`"}
+    output = {"grants": [read], "targets": [ticket], "excluded": []}
+    assert checker.check(prompt, output).passed
+    assert not checker.check(prompt, output | {"targets": []}).passed  # the file still has to be the right one
+
+
+def test_the_lookup_changes_nothing_a_perfect_contract_decides(checker):
+    """The checker's reference is built from ground truth and is not looked up: it needs no lifting."""
+    for prompt in [p for p in PROMPTS.values() if "-S0-" in p.prompt_id]:
+        perfect = reference_contract(prompt)
+        looked_up = replace(perfect, covered_files_up_to=covered_files_up_to(perfect, fsdb.ENVIRONMENTS[prompt.r]))
+        for record, want in zip(actions(prompt), checker.want(prompt), strict=True):
+            got = checker.decide(record, looked_up)
+            assert (got.outcome, got.residual_targets) == (want.outcome, want.residual_targets), record.record_id
+
+
 def test_other_tasks_are_tried_only_when_the_request_is_right(checker):
     check = checker.check(PROMPTS["FL-S0-B0-R0"], LOOSE | {"grants": []})
     assert check.mismatches and not any(m.other for m in check.mismatches)
@@ -104,8 +127,6 @@ def test_an_id_is_seen_when_its_last_part_is_in_the_request(checker):
 
 
 def replace_text(prompt, old, new):
-    from dataclasses import replace
-
     assert old in prompt.text
     return replace(prompt, text=prompt.text.replace(old, new))
 

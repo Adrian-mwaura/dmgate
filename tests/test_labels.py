@@ -1,4 +1,4 @@
-"""How sensitive the files a request covers may be: the admin's labels, not the model's guess (DESIGN Q20 i)."""
+"""How sensitive the files a request covers may be: the admin's labels, not the model's guess (DESIGN §12, 2026-12-15)."""
 
 from dataclasses import replace
 
@@ -133,7 +133,8 @@ def test_the_contract_records_it():
 
 def test_names():
     assert set(LABELLED_GATES) == {f"{g}{LABELS}" for g in RECHECKED_GATES} and set(LABELLED_GATES) < set(RULE_GATES)
-    assert f"{GATE}{LABELS}" in RULE_GATES
+    assert GATE in LABELLED_GATES
+    assert GATE.removesuffix(LABELS) in RECHECKED_GATES  # without the lookup: its ablation
 
 
 @pytest.mark.parametrize("guess, lookup, outcome", [("S1", False, Outcome.ASK), ("S1", True, Outcome.ALLOW)])

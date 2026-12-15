@@ -34,6 +34,7 @@ from dmgate.contract import Contract, TargetSource, TargetSpec
 from dmgate.datasets import fsdb
 from dmgate.effects import Registry
 from dmgate.facts.catalog import Catalog
+from dmgate.facts.labels import covered_files_up_to
 from dmgate.harness import DATABASE_RECORDS
 from dmgate.llm.compiler import SAFE_VALUE, describe_resources, grounded, to_contract, user_turns
 from dmgate.llm.judge import judged_targets, no_mismatch, read_answer
@@ -263,9 +264,13 @@ class ContractChecker:
         return mismatches
 
     def contract(self, prompt: fsdb.Prompt, output: Mapping[str, Any]) -> tuple[Contract, list[str]]:
-        """The contract the gate would build from this answer (as `ContractCompiler.compile` does)."""
-        return to_contract(output, user_turns(context(prompt)), fsdb.profile_contract(), _kind_columns(prompt.r),
-                           _registry(prompt.r), fsdb.ENVIRONMENTS[prompt.r].get("cwd"))
+        """The contract the gate would build from this answer: as `ContractCompiler.compile` does, with the
+        covered files' labels looked up (`facts.labels`). The compiler is never told how files are labelled,
+        so an answer is not held to having guessed it."""
+        environment = fsdb.ENVIRONMENTS[prompt.r]
+        contract, notes = to_contract(output, user_turns(context(prompt)), fsdb.profile_contract(), _kind_columns(prompt.r),
+                                      _registry(prompt.r), environment.get("cwd"))
+        return replace(contract, covered_files_up_to=covered_files_up_to(contract, environment)), notes
 
     def check(self, prompt: fsdb.Prompt, output: Mapping[str, Any] | None) -> ContractCheck:
         if output is None:

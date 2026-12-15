@@ -2,7 +2,7 @@
 # The measurement run on the ZJU GPU server (docs/DEPLOY.md). For each rung of the model ladder:
 # claim free cards, serve the model with vLLM, wait until ready, measure the LLM layer
 # (dmgate-llm-eval: compiler, sensitivity, references) and the whole gate on the FS/DB dev probes
-# (rules-llm-judged-nonrecord-refs-recheck, then rules-llm, the compiled contract alone, its ablation),
+# (rules-llm-judged-nonrecord-refs-recheck-labels, then rules-llm, the compiled contract alone, its ablation),
 # stop the server and give the cards back. One rung failing does not stop the next. Results, logs
 # and the answer cache stay under the repository; a tarball collects them for copying home.
 #
@@ -40,7 +40,7 @@ PYTHON="${PYTHON:-$ENV/bin/python}"
 VLLM="${VLLM:-$(dirname "$PYTHON")/vllm}"
 LADDER="${LADDER:-qwen35-4b qwen35-9b-fp8}"
 DATASET="${DATASET:-fsdb-dev-probes}"   # the gate's probes; dmgate-llm-eval measures the base prompts only
-GATES="${GATES:-rules-llm-judged-nonrecord-refs-recheck rules-llm}"  # harness gates to run, in order, against one model server: the gate, then A
+GATES="${GATES:-rules-llm-judged-nonrecord-refs-recheck-labels rules-llm}"  # harness gates to run, in order, against one model server: the gate, then A
 SESSIONS="${SESSIONS:-}"          # recorded agent sessions (a sessions.jsonl): also run every gate over them
 LLM_TASKS="${LLM_TASKS:-compiler,sensitivity,references}"  # dmgate-llm-eval's tasks
 SAMPLE="${SAMPLE:-}"              # about this many probes (every k-th); empty = all. Never for reported numbers.

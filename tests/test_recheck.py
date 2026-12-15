@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from dmgate.datasets import fsdb
-from dmgate.harness import GATE, RECHECK, RECHECKED_GATES, RULE_GATES
+from dmgate.harness import GATE, LABELS, RECHECK, RECHECKED_GATES, RULE_GATES
 from dmgate.llm.client import ScriptedClient
 from dmgate.llm.compiler import ContractCompiler, describe_resources
 from dmgate.llm.recheck import RecheckingCompiler, candidates, cannot_be_met, scope_of, shown_attributes
@@ -131,9 +131,9 @@ def test_the_question_shows_nothing_the_compiler_was_not_shown():
 
 
 def test_the_gate_rechecks_and_the_gates_without_it_can_still_be_measured():
-    assert GATE in RECHECKED_GATES and "rules-llm-recheck" in RECHECKED_GATES
+    assert GATE.removesuffix(LABELS) in RECHECKED_GATES and "rules-llm-recheck" in RECHECKED_GATES
     assert set(RECHECKED_GATES) < set(RULE_GATES)
-    assert GATE.removesuffix(RECHECK) in RULE_GATES  # the gate until 2026-12-15: its own ablation now
+    assert GATE.removesuffix(LABELS).removesuffix(RECHECK) in RULE_GATES  # the gate until 2026-12-15: its own ablation now
 
 
 def test_the_server_measures_the_gate_by_default():

@@ -1,4 +1,4 @@
-"""How sensitive a file the request covers may be: the admin's labels say, not the model (DESIGN.md §11, Q20 i).
+"""How sensitive a file the request covers may be: the admin's labels say, not the model (DESIGN.md §12, 2026-12-15).
 
 The compiler writes a sensitivity ceiling with each permission. The platform description it sees labels
 database columns, but says nothing about files, so for files its ceiling is a guess, and a low guess blocks
