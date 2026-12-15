@@ -343,6 +343,9 @@ $ENV/bin/python -m dmgate.teach.train --merge-only --base $MODELS/Qwen3.5-4B \
     --adapter $MODELS/Qwen3.5-4B-dmgate-t1-adapter --merged $MODELS/Qwen3.5-4B-dmgate-t1
 ```
 
+With several queue workers, queue a `TAUGHT` run only once its own `TRAIN` run has finished: another
+worker may take it earlier, find no model and skip it (as happened on 2026-12-14).
+
 Testing a taught model by hand with `vllm serve` on a 3090: source `scripts/server_env.sh` first
 (it turns off the FlashInfer sampler, whose kernel would need `nvcc`; `measure.sh` does this itself).
 

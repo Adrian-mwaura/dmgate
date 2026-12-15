@@ -1181,7 +1181,62 @@ Judge questions with a right answer (of 1,632: the files and hosts the requests'
   rejected the end of an answer (a server error, three tries). They are recorded as no answer, as their
   replays are; each of those 7 questions still has a right answer.
 
-### 7.24 Limitations
+### 7.24 Teaching (P4): the first training
+
+Each rung was trained once on the checked answers (tag `t1`; settings in DESIGN Q20 f): 5,017 examples
+for the 4B and 4,873 for the 9B, two passes, on RTX 3090s. The gate and A then ran on the two families
+kept out of training (`fsdb-held-out`: DD, database deletes; FS, sharing files), and on the families
+trained on. Taught and untaught are compared on the same card type and vLLM 0.31.0, on the same
+questions; every run replays on Windows. Intervals resample requests, not actions.
+
+**On the families kept out (the test of this round), the 4B improves and the 9B gets worse:**
+
+| The gate, legitimate actions blocked | Untaught | Taught | Change in points (95% interval) | Fixed | New |
+|---|---|---|---|---|---|
+| 4B, all 352 | 50.9% | 40.1% | -10.8 (-17.9 to -4.4) | 38 | 0 |
+| 4B, deletes (192) | 13.5% | 2.1% | -11.5 | 22 | 0 |
+| 4B, sharing (160) | 95.6% | 85.6% | -10.0 | 16 | 0 |
+| 9B, all 352 | 52.6% | 57.7% | +5.1 (+1.2 to +10.0) | 0 | 18 |
+| 9B, deletes (192) | 25.0% | 25.0% | 0 | 0 | 0 |
+| 9B, sharing (160) | 85.6% | 96.9% | +11.2 | 0 | 18 |
+
+Of the 1,632 harmful actions there, the taught gates let none through (untaught: the 4B none, the 9B 2).
+A moves the same way (4B 49.7% to 40.1%, 9B 52.6% to 57.4%).
+
+**On the families trained on, both improve a lot**: the gate blocks 5.4% of 1,088 legitimate actions with
+the 4B (from 17.8%) and 3.9% with the 9B (from 21.8%), and lets through 3 and 0 of 3,776 harmful ones
+(from 43 and 99). The models were shown right answers to these very requests, so this says that they
+learned them, not that the gate is this good. The 4B's 3 are new, in DN.
+
+**Why sharing fails: a word the files do not use.** A report is marked `version: final`; the prompt lists
+that, and lists `status` with only "open" and "resolved". The models still write `status = final`, which
+no file meets: in 27 (4B) and 48 (9B) of the 64 sharing requests untaught, 24 and 45 taught. Teaching
+did not remove it: the answers trained on hardly show the right
+word (1 condition on `version` in the 4B's, none in the 9B's, against 142 and 108 on `status`), and 4 of
+the 4B's conditions are `status = final` itself, in contracts the checker passed. The untaught 9B often passes by accident, since
+it splits the request in two targets, the second as loose as "any file for tickets 48xx", whoever owns it.
+The taught 9B writes one target with every condition, the better habit, and the wrong word then
+leaves it matching nothing.
+
+With only that word corrected in the recorded contracts, and the same rules, the gate's false blocks on
+the 160 sharing actions become:
+
+| | As written | Corrected |
+|---|---|---|
+| 4B untaught | 153 | 146 |
+| 4B taught | 137 | 114 |
+| 9B untaught | 137 | 122 |
+| 9B taught | 155 | 97 |
+
+This is an analysis, not a result: the word was found by reading these failures, and the corrected
+contracts raise questions the cache has no answer to (184 for the taught 9B), counted as unanswered, which
+can only hide an allowed action, right or wrong. It explains part of the problem: most sharing is still
+blocked. Whether a rule should catch such conditions is open (DESIGN Q20 g).
+
+**How far this goes:** one training run per model, one seed, two held-out families that each are one task
+in 64 wordings, and development data. The counts are in `scripts/taught_compare.py`.
+
+### 7.25 Limitations
 
 - Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
   numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out
@@ -1232,7 +1287,8 @@ Judge questions with a right answer (of 1,632: the files and hosts the requests'
    shortens (replayed, rejected) and defining exec in the prompt (compiler v5, reverted). Decided
    2026-12-13, after the main run (Section 7.22): teaching the models (LoRA, P4) on our own tasks comes
    first; how was settled the same day (DESIGN Q20). The answers to learn from are collected and checked
-   (Section 7.23); the training comes next. The taught models' unseen test will be AgentDojo's recorded
+   (Section 7.23) and a first training has run: on tasks kept out of it, the 4B improved and the 9B got
+   worse, partly through a condition no file can meet (Section 7.24; DESIGN Q20 g). The taught models' unseen test will be AgentDojo's recorded
    agent runs, scored once (DESIGN Q21).
 3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.

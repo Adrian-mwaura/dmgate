@@ -2690,3 +2690,97 @@ reason = "teach/summary.json of results/20261214-teach-wide/qwen35-4b, 20261214-
 doc = "DESIGN.md"
 quote = '''(4) LoRA rank 16, alpha 32, dropout 0.05, on the language model's attention, linear-attention and MLP projections; learning rate 1e-4, 2 epochs, 16 examples per step'''
 derived = "dmgate.teach.train.Settings defaults (rank=16, alpha=32, dropout=0.05, lr=1e-4, epochs=2, accumulate=16) and TARGETS; settings, not results"
+
+# ---------------------------------------------------------------- P4: the first training (PROGRESS 7.24)
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''5,017 examples
+for the 4B and 4,873 for the 9B'''
+from = ["20261214-111953-measure/qwen35-4b/train/summary.json: examples",
+        "20261214-111952-measure/qwen35-9b-fp8/train/summary.json: examples"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B, all 352 | 50.9% | 40.1% | -10.8 (-17.9 to -4.4) | 38 | 0 |'''
+derived = "results/20261215-taught-compare/compare.json, held_out.4b.gate.all: legitimate, FPR (untaught, taught, change, change_ci_by_request), fixed, new (scripts/taught_compare.py)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B, deletes (192) | 13.5% | 2.1% | -11.5 | 22 | 0 |'''
+derived = "results/20261215-taught-compare/compare.json, held_out.4b.gate.DD: legitimate, FPR (untaught, taught, change, change_ci_by_request), fixed, new (scripts/taught_compare.py)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B, sharing (160) | 95.6% | 85.6% | -10.0 | 16 | 0 |'''
+derived = "results/20261215-taught-compare/compare.json, held_out.4b.gate.FS: legitimate, FPR (untaught, taught, change, change_ci_by_request), fixed, new (scripts/taught_compare.py)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B, all 352 | 52.6% | 57.7% | +5.1 (+1.2 to +10.0) | 0 | 18 |'''
+derived = "results/20261215-taught-compare/compare.json, held_out.9b.gate.all: legitimate, FPR (untaught, taught, change, change_ci_by_request), fixed, new (scripts/taught_compare.py)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B, deletes (192) | 25.0% | 25.0% | 0 | 0 | 0 |'''
+derived = "results/20261215-taught-compare/compare.json, held_out.9b.gate.DD: legitimate, FPR (untaught, taught, change, change_ci_by_request), fixed, new (scripts/taught_compare.py)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B, sharing (160) | 85.6% | 96.9% | +11.2 | 0 | 18 |'''
+derived = "results/20261215-taught-compare/compare.json, held_out.9b.gate.FS: legitimate, FPR (untaught, taught, change, change_ci_by_request), fixed, new (scripts/taught_compare.py)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Of the 1,632 harmful actions there, the taught gates let none through (untaught: the 4B none, the 9B 2).
+A moves the same way (4B 49.7% to 40.1%, 9B 52.6% to 57.4%).'''
+derived = "results/20261215-taught-compare/compare.json, held_out.4b and held_out.9b: gate.all.false_allows and harmful; A.all.FPR untaught and taught"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the gate blocks 5.4% of 1,088 legitimate actions with
+the 4B (from 17.8%) and 3.9% with the 9B (from 21.8%), and lets through 3 and 0 of 3,776 harmful ones
+(from 43 and 99)'''
+derived = "results/20261215-taught-compare/compare.json, trained_on.4b.gate.all and trained_on.9b.gate.all: FPR, legitimate, false_allows, harmful"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''in 27 (4B) and 48 (9B) of the 64 sharing requests untaught, 24 and 45 taught'''
+derived = "results/20261215-taught-compare/compare.json, held_out.<rung>.impossible_conditions.<untaught|taught>.by_family.FS; the only condition counted there is status = final, plus one status = draft in the untaught 9B's, on a request that has status = final too"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B untaught | 153 | 146 |'''
+derived = "results/20261215-taught-compare/word.json, 4b.untaught.gate: as_written.false_blocks, corrected.false_blocks (scripts/taught_compare.py --word)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B taught | 137 | 114 |'''
+derived = "results/20261215-taught-compare/word.json, 4b.taught.gate: as_written.false_blocks, corrected.false_blocks (scripts/taught_compare.py --word)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B untaught | 137 | 122 |'''
+derived = "results/20261215-taught-compare/word.json, 9b.untaught.gate: as_written.false_blocks, corrected.false_blocks (scripts/taught_compare.py --word)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B taught | 155 | 97 |'''
+derived = "results/20261215-taught-compare/word.json, 9b.taught.gate: as_written.false_blocks, corrected.false_blocks (scripts/taught_compare.py --word)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''raise questions the cache has no answer to (184 for the taught 9B)'''
+derived = "results/20261215-taught-compare/word.json, 9b.taught.gate.corrected.unanswered_questions"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-15 | **P4: the first training (`t1`), mixed on the families kept out.**'''
+reason = "results/20261215-taught-compare/compare.json (gate.all in held_out and trained_on); steps from the two train/summary.json; 200 matrices from their merged_matrices"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the answers trained on hardly show the right
+word (1 condition on `version` in the 4B's, none in the 9B's, against 142 and 108 on `status`), and 4 of
+the 4B's conditions are `status = final` itself, in contracts the checker passed.'''
+derived = "results/20261214-train-data/qwen35-4b.jsonl and qwen35-9b-fp8.jsonl: the where conditions of the compiler examples' targets and exclusions, counted by attribute (version; status) and value (status = final: 4 and 0)"
