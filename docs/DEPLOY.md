@@ -309,7 +309,7 @@ with `pip install --dry-run` first):
 $ENV/bin/python -m pip install -e "$ROOT[train]"
 ```
 
-Installed on zju4090 on 2026-12-14 (with the user's yes); not on zju3090, where it needs a yes first.
+Installed on both servers on 2026-12-14 (with the user's yes each time).
 
 The training set is built on Windows, where the checked answers are (`python -m dmgate.teach.dataset`,
 one `<rung>.jsonl` per rung, a few MB), and copied to the server's `results/`:
