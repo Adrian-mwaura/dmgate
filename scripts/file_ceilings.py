@@ -12,6 +12,8 @@ call, a secret (S3) still asks, and database columns keep the model's ceiling.
                  may be read to be sent
     lowest+read  as files+read, but only up to the lowest sensitivity among the files the request's
                  description covers: a file more sensitive than the others it covers still asks
+    built        lowest+read as built, the gate variant `-labels` (`dmgate.facts.labels`): tighter, since
+                 only an action whose every file is covered gains anything
 
 A question the recorded runs never asked is decided without the model's citation (fails closed) and counted;
 the harmful ones among them still asked are the most that a live run could add to what passes.
@@ -33,6 +35,7 @@ from typing import Any
 from dmgate.contract import Contract, Grant, GrantSource
 from dmgate.effects import Registry, Verb
 from dmgate.facts.catalog import Catalog
+from dmgate.facts.labels import LabelledContracts
 from dmgate.facts.schema import SENSITIVITY
 from dmgate.harness import GATE, load_dataset, make_gate
 from dmgate.llm.client import LLMError
@@ -45,7 +48,7 @@ MODELS = {"4b": "Qwen/Qwen3.5-4B", "4b-t1": "Qwen/Qwen3.5-4B-dmgate-t1",
           "9b": "Qwen/Qwen3.5-9B", "9b-t1": "Qwen/Qwen3.5-9B-dmgate-t1"}
 GATES = {"gate": GATE, "contract alone": "rules-llm-recheck"}
 DATASETS = {"held-out": "fsdb-held-out", "dev": "fsdb-dev-probes"}
-OPTIONS = ("files", "files+read", "lowest+read")
+OPTIONS = ("files", "files+read", "lowest+read", "built")
 CAP = "S2"
 
 
@@ -96,7 +99,7 @@ def measure(rung: str, short: str, data: str) -> tuple[str, str, str, dict[str, 
     for option in ("now", *OPTIONS):
         with closing(make_gate(name, recs)) as gate:
             if option != "now":
-                gate.contracts = Raised(gate.contracts, option)
+                gate.contracts = LabelledContracts(gate.contracts) if option == "built" else Raised(gate.contracts, option)
             without = RuleGate(gate.contracts, name="no citations", server=gate._opa())
             decided = cases[option] = {}
             for r in recs:
