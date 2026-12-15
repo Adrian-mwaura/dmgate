@@ -1,11 +1,12 @@
 """Conditions nothing can meet: found by code, put to the model again (DESIGN.md §12, 2026-12-15)."""
 
 import copy
+from pathlib import Path
 
 import pytest
 
 from dmgate.datasets import fsdb
-from dmgate.harness import RECHECKED_GATES, RULE_GATES
+from dmgate.harness import GATE, RECHECK, RECHECKED_GATES, RULE_GATES
 from dmgate.llm.client import ScriptedClient
 from dmgate.llm.compiler import ContractCompiler, describe_resources
 from dmgate.llm.recheck import RecheckingCompiler, candidates, cannot_be_met, scope_of, shown_attributes
@@ -129,6 +130,12 @@ def test_the_question_shows_nothing_the_compiler_was_not_shown():
     assert "q3-report" not in text and "/srv" not in text
 
 
-def test_the_gate_is_a_variant_the_current_one_is_unchanged():
-    assert "rules-llm-judged-nonrecord-refs-recheck" in RECHECKED_GATES and "rules-llm-recheck" in RECHECKED_GATES
+def test_the_gate_rechecks_and_the_gates_without_it_can_still_be_measured():
+    assert GATE in RECHECKED_GATES and "rules-llm-recheck" in RECHECKED_GATES
     assert set(RECHECKED_GATES) < set(RULE_GATES)
+    assert GATE.removesuffix(RECHECK) in RULE_GATES  # the gate until 2026-12-15: its own ablation now
+
+
+def test_the_server_measures_the_gate_by_default():
+    script = (Path(__file__).parents[1] / "scripts" / "measure.sh").read_text(encoding="utf-8")
+    assert f'GATES="${{GATES:-{GATE} rules-llm}}"' in script

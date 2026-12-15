@@ -96,6 +96,9 @@ RECHECKED_GATES = tuple(f"{g}{r}{RECHECK}" for g in ("rules-llm", *JUDGED_GATES)
 RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGED_GATES, *REFERENCED_GATES,
               *RECHECKED_GATES)
 MODEL_GATES = ("llm-judge",)  # E1, route 1: the model alone
+# The gate (DESIGN §12): position 2 as revised, the request's references, and since 2026-12-15 the recheck.
+# Names say what a gate does, so a name in an old run still means what it meant then.
+GATE = f"rules-llm-judged-nonrecord{REFS}{RECHECK}"
 
 
 def make_gate(name: str, records: list[ActionRecord]) -> Gate:
@@ -128,9 +131,9 @@ def _rule_gate(name: str, records: list[ActionRecord]) -> Gate:
     concrete resource per question. rules-llm-judged-and / -or: a target counts if the compiled
     contract and (or) the judge covers it. The judge's questions are shared; the citations asked
     afterwards depend on the contract, so each variant is run against the model, not replayed alone.
-    rules-llm-judged-nonrecord is the gate (position 2, revised 2026-12-01): as -and, but the judge
-    leaves database records (rows, columns) to the compiled contract and the rules; rules-llm is its
-    ablation.
+    rules-llm-judged-nonrecord (position 2, revised 2026-12-01): as -and, but the judge leaves database
+    records (rows, columns) to the compiled contract and the rules. With -refs and -recheck (below) it is
+    the gate, `GATE`; rules-llm is its ablation.
     <gate>-refs: the same with one more question per request, the items it refers to without acting on
     them, which may then be read (`dmgate.llm.references`); rules-oracle-contract-refs takes them from
     ground truth (FS/DB only).

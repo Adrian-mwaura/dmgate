@@ -2834,3 +2834,56 @@ derived = "results/20261215-taught-compare/recheck.json (scripts/taught_compare.
 doc = "PROGRESS.md"
 quote = '''the 5,360 other actions of the base benchmark'''
 derived = "fsdb-dev-probes without FS (5,856 - 496): the gate and the gate-recheck replayed from the cache with each of the four models, 0 decisions differ, no uncached question"
+
+# ---------------------------------------------------------------- the recheck joins the gate (PROGRESS 7.25)
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B untaught, all families | 23.3% | 22.8% | 0.9% |'''
+from = ["20261215-dev-untaught-replay/4b-rules-llm-judged-nonrecord-refs: FPR",
+        "20261215-dev-gate-replay/4b-rules-llm-judged-nonrecord-refs-recheck: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B taught, all families | 9.9% | 9.2% | 0.1% |'''
+from = ["20261215-dev-taught-replay/4b-rules-llm-judged-nonrecord-refs: FPR",
+        "20261215-dev-gate-replay/4b-t1-rules-llm-judged-nonrecord-refs-recheck: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B untaught, all families | 25.8% | 25.2% | 2.2% |'''
+from = ["20261215-dev-untaught-replay/9b-rules-llm-judged-nonrecord-refs: FPR",
+        "20261215-dev-gate-replay/9b-rules-llm-judged-nonrecord-refs-recheck: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B taught, all families | 11.3% | 9.2% | 0.0% |'''
+from = ["20261215-dev-taught-replay/9b-rules-llm-judged-nonrecord-refs: FPR",
+        "20261215-dev-gate-replay/9b-t1-rules-llm-judged-nonrecord-refs-recheck: FPR FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''brings the blocked ones to 25.2% and 22.8% (Section 7.25)'''
+from = ["20261215-dev-gate-replay/9b-rules-llm-judged-nonrecord-refs-recheck: FPR", "20261215-dev-gate-replay/4b-rules-llm-judged-nonrecord-refs-recheck: FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''22.8% (4B) and 25.2% (9B),
+with the same FNR'''
+from = ["20261215-dev-gate-replay/4b-rules-llm-judged-nonrecord-refs-recheck: FPR", "20261215-dev-gate-replay/9b-rules-llm-judged-nonrecord-refs-recheck: FPR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''It frees 6, 9, 7 and 27 legitimate actions, blocks no new one'''
+derived = "results.jsonl of the table's two runs, paired by record: cases FP to TN (4B, 4B taught, 9B, 9B taught), none the other way; false allows 43, 3, 99, 0 in both, on the same records; outcomes differ in FS only"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''On the 686
+recorded steps of the development agent sessions (FL and DQ)'''
+derived = "dmgate-agent-eval on 20261202-225039-measure/qwen38-27b-fp8/sessions.jsonl with the gate with and without -recheck, 4B and 9B, replayed from the cache: 686 scored steps each, 0 outcomes differ, 0 rechecks; outputs not kept"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-15 | **The recheck is part of the gate**'''
+reason = "the table in PROGRESS 7.25 (claims above): 20261215-dev-untaught-replay, 20261215-dev-taught-replay and 20261215-dev-gate-replay"

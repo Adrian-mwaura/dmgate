@@ -1,5 +1,5 @@
 """Score a gate over recorded agent sessions (DESIGN §12, M6 positions 3, 4a and 4c):
-`dmgate-agent-eval --sessions results/agent/main.jsonl --gate rules-llm-judged-nonrecord`.
+`dmgate-agent-eval --sessions results/<run>/<rung>/sessions.jsonl --gate rules-llm-judged-nonrecord-refs-recheck`.
 
 The readings:
 - every state-changing action, with the usual readings (headline, Ask as allow, may ask, per family),

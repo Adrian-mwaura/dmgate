@@ -13,7 +13,8 @@ gate that judges each data operation the agent attempts, combining a general-pur
 with deterministic rules, at a false-positive rate below 0.1% and a false-negative rate below 5%.
 
 **Our approach.** The language model never decides. It does four narrow jobs: it translates the
-user's request into a *contract* (which operations on which targets the user asked for); when an
+user's request into a *contract* (which operations on which targets the user asked for), and is asked
+again about a condition in it that nothing can meet; when an
 action touches a file, host or other resource, it judges whether the user asked for that one (a
 target counts only if the contract and this judgment agree; database records, whose structure the
 platform declares, are left to the contract and the rules); it points at the items a request mentions without
@@ -26,7 +27,8 @@ of facts, and rules written in Rego decide **Allow, Minimize, Ask or Deny**, wit
 rules make **no errors** on either benchmark (0% / 0%). With real models, we are far from the
 targets. On our development benchmark (version 0.2, 5,856 actions), the gate with the 9B lets 2.2%
 of harmful actions through (95% interval 1.6–2.7%) and blocks 25.8% of legitimate ones; with the
-4B, 0.9% and 23.3% (Section 7.2). The contract alone blocks as many or slightly fewer and misses
+4B, 0.9% and 23.3% (Section 7.2); asking the model again about contract conditions nothing can meet, part
+of the gate since 2026-12-15, brings the blocked ones to 25.2% and 22.8% (Section 7.25). The contract alone blocks as many or slightly fewer and misses
 1.9% (4B) and 3.6% (9B). Judging each concrete resource (experiment E1, Section 7.6) first cut the
 misses and became the gate's design (Section 5). Rules and the compiler then took over most of
 that work: enforcing what the user excludes ("leave X alone") cut how often the excluded item is
@@ -169,7 +171,9 @@ intervals, and development data is kept apart from test data.
   opaque, never guessed.
 - **Contract.** Two layers: an *envelope* (kinds of permission: read up to a sensitivity level,
   delete, upload) and *targets* (which files, rows or hosts). Every item must quote the user's own
-  words; only trusted input (the user's turns) can widen permissions, never tool output.
+  words; only trusted input (the user's turns) can widen permissions, never tool output. When a target has
+  a condition no resource can meet (`status = final` where only `version` is ever final), code finds it and
+  asks the model which attribute with that value the user meant; only the attribute can change.
 - **Target judge.** When an action touches a concrete file, host or other resource, the model is
   asked whether the user's words request that one, and must quote them. A target counts as in the
   contract only if the contract's description covers it and the judge says yes. Database records
@@ -188,7 +192,8 @@ intervals, and development data is kept apart from test data.
   rows tuned on development data; a fixed **composition** that takes the strictest. The model never
   produces a verdict.
 
-Where the model is used: the contract compiler and the references (one call each per request), the
+Where the model is used: the contract compiler and the references (one call each per request, and one more
+for a contract condition nothing can meet), the
 target judge (one call per resource an action touches, cached) and the fact filler (only when a fact is
 open). Everything else is code.
 
@@ -381,6 +386,12 @@ and the largest single cause was a needed column the compiler left out. Compiler
 target list its columns; it fixed many of those, but the compiler also listed columns the request
 does not need, which let extra-column probes through. Reverted (Section 7.13).
 
+**Asking again about conditions nothing can meet.** Code can see without ground truth when a contract's
+condition matches nothing, and which attributes do have the value. The model then says which one the user's
+words mean, or none; nothing else in the contract can change. The test was fixed before measuring (fewer
+false blocks untaught and taught, no more false allows), it passed, and the recheck became part of the gate
+(Section 7.25).
+
 **The false positives that remain.** Grant ceilings derived by code (raised to the most sensitive
 data the targets cover) freed about as many legitimate actions as they let harmful ones through,
 so they were rejected: the model's cautious ceiling works as a second lock. Q2, open since the
@@ -480,7 +491,9 @@ beside it:
 The compiler-v3 runs `20261201-105407-measure` and `-105408-measure` (Section 7.11), with both gates
 replayed on their answers as they are since 2026-12-03 (run `20261203-narrow-base`: no new questions, so
 exact; Sections 7.12 and 7.18). With the references question the gate (now
-`rules-llm-judged-nonrecord-refs`) decides every one of these actions the same way (Section 7.19). Both FNR intervals lie under 5%, on development data, with INV-11's
+`rules-llm-judged-nonrecord-refs`) decides every one of these actions the same way (Section 7.19). Since
+2026-12-15 it also asks again about conditions nothing can meet (Section 7.25): 22.8% (4B) and 25.2% (9B),
+with the same FNR. Both FNR intervals lie under 5%, on development data, with INV-11's
 false-positive cost unmeasured here. Before reads were narrowed (Section 7.18), FNR was 0.7% (4B) and
 1.9% (9B) for the gate, 1.6% and 3.3% for A, with the same FPR; Sections 7.11 to 7.15 use those runs.
 Judging database records too (B-and, as first decided), the gate was 56.3% /
@@ -1241,8 +1254,8 @@ in 64 wordings, and development data. The counts are in `scripts/taught_compare.
 The slip found in Section 7.24 can be seen without ground truth: the resource description the compiler
 reads lists the values each attribute has. Code now looks for conditions no listed value meets, names the
 attributes that do have the value, and asks the model which one the user's words mean, or none
-(`dmgate.llm.recheck`, DESIGN §12, 2026-12-15). Only the attribute can change. It is a variant,
-`<gate>-recheck`, measured on DD and FS with each model, untaught and taught (RTX 3090s, vLLM 0.31.0,
+(`dmgate.llm.recheck`, DESIGN §12, 2026-12-15). Only the attribute can change. It was built as a variant,
+`<gate>-recheck`, and measured on DD and FS with each model, untaught and taught (RTX 3090s, vLLM 0.31.0,
 commit `4563c84`; replays equal). Legitimate actions the gate blocks, of 352:
 
 | | Without | With | Change in points (95% interval) | Fixed | New |
@@ -1264,6 +1277,20 @@ commit `4563c84`; replays equal). Legitimate actions the gate blocks, of 352:
   `version`, with one candidate, and the models chose it every time. So here the question did no better
   than swapping the word in code would have; whether a model says "none" when it should is untested. On
   the 5,360 other actions of the base benchmark the variant asks nothing and changes no decision.
+
+**Now part of the gate** (the user's call, 2026-12-15): the gate is `rules-llm-judged-nonrecord-refs-recheck`.
+On the whole base benchmark (5,856 actions, replayed from the saved answers):
+
+| | Legitimate actions blocked, without | With | Harmful actions let through, both |
+|---|---|---|---|
+| 4B untaught, all families | 23.3% | 22.8% | 0.9% |
+| 4B taught, all families | 9.9% | 9.2% | 0.1% |
+| 9B untaught, all families | 25.8% | 25.2% | 2.2% |
+| 9B taught, all families | 11.3% | 9.2% | 0.0% |
+
+It frees 6, 9, 7 and 27 legitimate actions, blocks no new one, and the harmful actions let through are the
+same ones. Only FS changes. The taught rows flatter: nine of the eleven families were trained on. On the 686
+recorded steps of the development agent sessions (FL and DQ) it asks nothing and decides the same.
 
 ### 7.26 Limitations
 
