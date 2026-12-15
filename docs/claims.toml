@@ -3035,3 +3035,34 @@ reason = "the tables in PROGRESS 7.27 (claims above): results/20261215-taught-co
 doc = "DESIGN.md"
 anchor = '''| 2026-12-15 | **A real name decides what a target covers'''
 reason = "results/20261215-named-targets/compare.json (scripts/named_targets.py) and 20261215-named-replay, against the runs in PROGRESS 7.26's claims"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Requests with
+  a right contract: 470 (4B), 428 (9B) and 465 (27B) of 544, and with the 27B's 511 and 498; no model gets 23
+  right.'''
+derived = "results/20261215-teach-recheck/<model>/compiler.jsonl: requests with a passing answer, alone and together with the 27B's"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''More distinct answers pass: 104 (4B), 119 (9B) and 109 (27B) more, nearly all on files'''
+derived = "results/20261215-teach-recheck/<model>/changes.jsonl: failed before, passes now"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''18 no longer do, and rightly: 8 are loose (every ticket file for "fix my failing tests"), which a low ceiling
+  guess had hidden, and 10 contradict the very file they name (`ticket = T-4812` where it is 4812).'''
+derived = "results/20261215-teach-recheck/<model>/changes.jsonl: passed before, fails now (1, 12 and 5), each read"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''**The training sets hardly change**, since a
+  question keeps at most four contracts and most had four: 1,812 contract examples for the 4B (from 1,778; 77 new,
+  43 gone) and 1,722 for the 9B (from 1,681; 95 new, 54 gone); the judge's stay the same.'''
+derived = "results/20261215-train-data/<rung>.jsonl against results/20261214-train-data/<rung>.jsonl (distinct request and answer)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Where the request says what to do, the taught 9B blocks 6 of 264 legitimate actions on DD and FS and the taught
+4B 42, all sharing, which no family they were trained on shows. Where it only hints, they ask in 79 and 42 of 88.'''
+derived = "results/20261215-labels-gate-replay/held-out-{9b,4b}-t1/results.jsonl: case FP by wording (S3 or not)"

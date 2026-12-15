@@ -311,6 +311,9 @@ $ENV/bin/python -m pip install -e "$ROOT[train]"
 
 Installed on both servers on 2026-12-14 (with the user's yes each time).
 
+When the gate reads contracts differently than when the answers were collected, check them again first, on Windows
+(`python -m dmgate.teach.recheck --answers <teach folder> --out <folder>`; no model is asked).
+
 The training set is built on Windows, where the checked answers are (`python -m dmgate.teach.dataset`,
 one `<rung>.jsonl` per rung, a few MB), and copied to the server's `results/`:
 

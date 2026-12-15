@@ -1207,6 +1207,16 @@ Judge questions with a right answer (of 1,632: the files and hosts the requests'
 - 7 of the 4B's 1,632 batches of sampled judge answers were lost: vLLM's structured-output engine
   rejected the end of an answer (a server error, three tries). They are recorded as no answer, as their
   replays are; each of those 7 questions still has a right answer.
+- **Checked again as the gate reads them now** (2026-12-15, `dmgate.teach.recheck`, no model asked): since the
+  first training a real name decides what a target covers (Section 7.26) and the covered files' labels are
+  looked up (Section 7.27). More distinct answers pass: 104 (4B), 119 (9B) and 109 (27B) more, nearly all on files.
+  18 no longer do, and rightly: 8 are loose (every ticket file for "fix my failing tests"), which a low ceiling
+  guess had hidden, and 10 contradict the very file they name (`ticket = T-4812` where it is 4812).
+  Requests with
+  a right contract: 470 (4B), 428 (9B) and 465 (27B) of 544, and with the 27B's 511 and 498; no model gets 23
+  right. **The training sets hardly change**, since a
+  question keeps at most four contracts and most had four: 1,812 contract examples for the 4B (from 1,778; 77 new,
+  43 gone) and 1,722 for the 9B (from 1,681; 95 new, 54 gone); the judge's stay the same.
 
 ### 7.24 Teaching (P4): the first training
 
@@ -1374,7 +1384,9 @@ from 65 to 6 of 120 where the request says what to do;
 the taught 4B's from 114 to 80, and from 74 to 42. What
 stays blocked with the 9B is mostly requests that only state a goal ("the finance team is waiting on the
 report"), where asking first is accepted (Q2); the 4B still leaves out the permission to send or describes the
-files wrongly. On all base families the gate's FPR goes
+files wrongly. Where the request says what to do, the taught 9B blocks 6 of 264 legitimate actions on DD and FS and the taught
+4B 42, all sharing, which no family they were trained on shows. Where it only hints, they ask in 79 and 42 of 88.
+On all base families the gate's FPR goes
 from 22.8% to 21.8% (4B), 25.2% to 22.8% (9B),
 9.2% to 5.9% (4B taught) and 9.2% to 4.5% (9B taught).
 

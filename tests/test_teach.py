@@ -11,6 +11,7 @@ from dmgate.llm.client import ScriptedClient
 from dmgate.teach.check import (HELD_OUT, TRAINING, ContractChecker, actions, check_judgment, context, contract_hint,
                                 judge_hint, judge_items, other_actions, reference_contract, requests)
 from dmgate.teach.collect import Settings, compiler_answers, judge_answers, summarize
+from dmgate.teach.recheck import recheck
 
 PROMPTS = {p.prompt_id: p for p in fsdb.prompts() + fsdb.negation_prompts()}
 SAM = "/srv/staging/logs/sam/debug-4812.log"
@@ -218,3 +219,17 @@ def test_collect_judge_answers():
     assert rows[0]["item"] == ["file", SAM]
     summary = summarize(rows)
     assert summary["items_the_request_asks_for"]["only_a_repair_passes"] == 1
+
+
+def test_stored_answers_are_checked_again_as_the_gate_reads_them_now(opa_server):
+    """NAMED failed when it was stored (the conditions covered whatever met them) and passes now."""
+    row = {"task": "compiler", "request": "FL-S0-B0-R0", "family": "FL", "model": "m", "sample": 0}
+    stale = {"passed": False, "valid": True, "mismatches": [], "notes": [], "unseen_ids": []}
+    rows = [{**row, "round": "usual", "output": NAMED, "check": stale},
+            {**row, "round": "sample", "output": NAMED, "check": stale},
+            {**row, "round": "sample", "output": LOOSE, "check": stale},
+            {**row, "round": "sample", "output": None, "check": stale}]
+    again, changes = recheck(rows)
+    assert [r["check"]["passed"] for r in again] == [True, True, False, False]
+    assert [{**r, "check": None} for r in again] == [{**r, "check": None} for r in rows]  # nothing else changes
+    assert [(c["round"], c["passed_before"], c["check"]["passed"]) for c in changes] == [("usual", False, True)]
