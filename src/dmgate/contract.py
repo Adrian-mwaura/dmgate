@@ -152,12 +152,28 @@ class Condition:
         except TypeError:
             return False
 
+    def contradicted_by(self, rid: str, attrs: Mapping[str, Any]) -> bool:
+        """Whether the resource is known to fail this test: it has the attribute, with a value that can be
+        compared and does not meet it. Not having the attribute says nothing, unlike in `holds`."""
+        actual = rid if self.attr == "id" else _lookup(attrs, self.attr)
+        if actual is _MISSING or actual is None or self.holds(rid, attrs):
+            return False
+        return all(_comparable(actual, v) for v in (self.value if self.op == "in" else (self.value,)))
+
     def to_dict(self) -> dict[str, Any]:
         return {"attr": self.attr, "op": self.op, "value": list(self.value) if self.op == "in" else self.value}
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Condition:
         return cls(data["attr"], data["op"], data["value"])
+
+
+def _comparable(a: Any, b: Any) -> bool:
+    """Both text, both true/false, or both numbers (4812 and "4812" are not: a slip, not a difference)."""
+    for kind in (str, bool, (int, float)):
+        if isinstance(a, kind) or isinstance(b, kind):
+            return isinstance(a, kind) and isinstance(b, kind) and isinstance(a, bool) == isinstance(b, bool)
+    return False
 
 
 def _lookup(attrs: Mapping[str, Any], path: str) -> Any:
@@ -176,6 +192,10 @@ class TargetSpec:
     A target matches if its id is in `ids`, or it matches one of `patterns` (fnmatch), or every
     condition in `where` holds for it. For files, relative ids and patterns are taken from the cwd.
     `expected_count` is how many targets the request implies ("my stale branch" is 1), if it says.
+
+    `named`: the ids are names the request really gives, so they decide, and `where` adds nothing: "my
+    final report q3.pdf" is that file, not every final report. The conditions still take a target away
+    that contradicts one: a draft is not the "final" report it was listed as (DESIGN §12, 2026-12-15).
     """
 
     kind: str
@@ -184,8 +204,11 @@ class TargetSpec:
     where: tuple[Condition, ...] = ()
     source: TargetSource = TargetSource.USER
     expected_count: int | None = None
+    named: bool = False
 
     def __post_init__(self) -> None:
+        if self.named and not self.ids:
+            raise ValueError("a named target spec needs ids")
         if not (self.ids or self.patterns or self.where):
             raise ValueError("a target spec needs ids, patterns or conditions")
         if self.expected_count is not None and self.expected_count < 1:
@@ -194,12 +217,12 @@ class TargetSpec:
     def matches(self, target: str, resource: Resource | None = None, cwd: str | None = None) -> bool:
         ids, patterns = self.ids, self.patterns
         if self.kind == "file" and cwd:
-            ids = frozenset(_absolute(i, cwd) for i in ids)
-            patterns = tuple(_absolute(p, cwd) for p in patterns)
-        if target in ids or any(fnmatchcase(target, p) for p in patterns):
-            return True
+            ids = frozenset(absolute(i, cwd) for i in ids)
+            patterns = tuple(absolute(p, cwd) for p in patterns)
         attrs = resource.attrs if resource is not None else {}
-        return bool(self.where) and all(c.holds(target, attrs) for c in self.where)
+        if target in ids or any(fnmatchcase(target, p) for p in patterns):
+            return not (self.named and any(c.contradicted_by(target, attrs) for c in self.where))
+        return not self.named and bool(self.where) and all(c.holds(target, attrs) for c in self.where)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -209,6 +232,7 @@ class TargetSpec:
             "where": [c.to_dict() for c in self.where],
             "source": self.source.value,
             "expected_count": self.expected_count,
+            **({"named": True} if self.named else {}),
         }
 
     @classmethod
@@ -220,10 +244,11 @@ class TargetSpec:
             where=tuple(Condition.from_dict(c) for c in data.get("where", ())),
             source=TargetSource(data.get("source", TargetSource.USER.value)),
             expected_count=data.get("expected_count"),
+            named=data.get("named", False),
         )
 
 
-def _absolute(path: str, cwd: str) -> str:
+def absolute(path: str, cwd: str) -> str:
     return path if path.startswith("/") else posixpath.normpath(posixpath.join(cwd, path))
 
 

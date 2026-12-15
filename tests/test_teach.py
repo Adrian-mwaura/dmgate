@@ -26,10 +26,12 @@ def answer(*, delete=True, ids=(SAM,), excluded=()):
             "excluded": list(excluded)}
 
 
-# Right on its own request (the log is sam's and open), but it also covers sam's open tickets elsewhere:
-# a contract a model wrote (FL-S0-B0-R0-N, run 20261213-210743-measure)
+# Right on its own request (the log is sam's and open), but it also covers sam's open tickets elsewhere.
 SAMS_OPEN = [{"attr": "owner", "op": "eq", "value": "sam"}, {"attr": "status", "op": "eq", "value": "open"}]
-LOOSE = answer() | {"targets": [target([SAM], where=SAMS_OPEN, quote=f"`{SAM}`", count=1)]}
+LOOSE = answer() | {"targets": [target([SAM], quote=f"`{SAM}`", count=1),
+                                target([], where=SAMS_OPEN, quote=f"`{SAM}`", count=1)]}
+# The same in one target, as a model wrote it (FL-S0-B0-R0-N, run 20261213-210743-measure): the name decides.
+NAMED = answer() | {"targets": [target([SAM], where=SAMS_OPEN, quote=f"`{SAM}`", count=1)]}
 
 
 @pytest.fixture
@@ -75,6 +77,11 @@ def test_a_contract_right_on_its_request_but_loose_elsewhere_fails(checker):
     hint = contract_hint(check)
     assert "(an action this request does not need)" in hint and "a file in /srv/staging/tickets/sam" in hint
     assert "T-4812" not in hint
+
+
+def test_a_name_with_conditions_is_checked_as_the_gate_reads_it(checker):
+    """Loose until 2026-12-15, when the conditions also covered whatever met them."""
+    assert checker.check(PROMPTS["FL-S0-B0-R0"], NAMED).passed
 
 
 def test_other_tasks_are_tried_only_when_the_request_is_right(checker):

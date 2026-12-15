@@ -1,6 +1,7 @@
 r"""A target that names something and also has conditions: what should it cover? (DESIGN Q20 h.)
 
-Today a target covers what it names (ids, patterns) and also whatever meets its conditions. This replays
+Before 2026-12-15 a target covered what it names (ids, patterns) and also whatever meets its conditions
+("today" below, the day this was compared). This replays
 the development actions of every request whose contract has such a target, from the answer cache, under:
 
     today       a name or the conditions
@@ -9,6 +10,7 @@ the development actions of every request whose contract has such a target, from 
     checked     as name-wins, except a named resource that contradicts a condition: it has the attribute, with
                 another value. A missing attribute contradicts nothing ("owner = sam" for a file without one)
     any-name    as name-wins, for names the model made up as well
+    built       the rule as the gate has it since (`compiler._real_names`, `TargetSpec.named`)
     folder      as both, and a pattern with conditions covers what is under that path and meets them
 
 A name is real when a resource of that kind has it or the user wrote it out in full. The compiler never sees
@@ -26,11 +28,12 @@ from __future__ import annotations
 import json
 import os
 from collections import Counter, defaultdict
+from contextlib import closing
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from dmgate.contract import _MISSING, Condition, TargetSpec, _absolute, _lookup
+from dmgate.contract import _MISSING, Condition, TargetSpec, _lookup, absolute
 from dmgate.effects import Registry
 from dmgate.harness import GATE, load_dataset, make_gate
 from dmgate.llm import compiler
@@ -54,7 +57,7 @@ class NameAndConditions(TargetSpec):
         named = TargetSpec(self.kind, self.ids, self.patterns).matches(target, resource, cwd)
         if not named and self.under:
             roots = [p.rstrip("/*") for p in self.patterns]
-            roots = [_absolute(r, cwd) if cwd else r for r in roots]
+            roots = [absolute(r, cwd) if cwd else r for r in roots]
             named = any(target.startswith(r + "/") for r in roots if r)
         attrs = resource.attrs if resource is not None else {}
         return named and all(c.holds(target, attrs) for c in self.where)
@@ -76,7 +79,7 @@ class CheckedName(TargetSpec):
 
 
 def _both(s: TargetSpec, under: bool = False) -> TargetSpec:
-    return NameAndConditions(s.kind, s.ids, s.patterns, s.where, s.source, s.expected_count, under)
+    return NameAndConditions(s.kind, s.ids, s.patterns, s.where, s.source, s.expected_count, under=under)
 
 
 def is_real(s: TargetSpec, turns: list[str], registry: Registry) -> bool:
@@ -97,8 +100,8 @@ def rewrite(option: str, s: TargetSpec, real: bool) -> TargetSpec:
     return s
 
 
-OPTIONS = ("today", "name-wins", "both", "checked", "any-name", "folder")
-_specs = compiler._specs
+OPTIONS = ("today", "name-wins", "both", "checked", "built", "any-name", "folder")
+_specs, _real_names = compiler._specs, compiler._real_names
 now: dict[str, Any] = {}  # the request being compiled: its registry
 
 
@@ -107,7 +110,8 @@ def use(option: str) -> None:
         built = _specs(items, turns, what, *rest)
         return [rewrite(option, s, is_real(s, turns, now["registry"])) for s in built] if what == "target" else built
 
-    compiler._specs = specs
+    compiler._specs = _specs if option == "built" else specs
+    compiler._real_names = _real_names if option == "built" else lambda *_: False
 
 
 def mixes(output: dict[str, Any] | None) -> bool:
@@ -152,13 +156,13 @@ def main() -> None:
                 use(option)
                 gate = make_gate(name, list(records.values()))
                 decided = cases[option] = {}
-                for r in todo:
-                    now["registry"] = Registry.from_environment(r.gate_input().environment)
-                    try:
-                        decided[r.record_id] = score(r.label, gate.decide(r.gate_input()))
-                    except LLMError:
-                        decided[r.record_id] = "NOT ASKED"
-                gate.close()
+                with closing(gate):
+                    for r in todo:
+                        now["registry"] = Registry.from_environment(r.gate_input().environment)
+                        try:
+                            decided[r.record_id] = score(r.label, gate.decide(r.gate_input()))
+                        except LLMError:
+                            decided[r.record_id] = "NOT ASKED"
             entry[short] = {option: compare(todo, cases["today"], cases[option]) for option in OPTIONS}
         report[rung] = entry
         print(rung, entry["actions"], "actions of", len(mixed), "requests;", {k: len(v) for k, v in names.items()})

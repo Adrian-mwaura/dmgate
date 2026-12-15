@@ -45,7 +45,7 @@ def rewrite(quote, texts):
 original = compiler.to_contract
 
 
-def to_contract(output, turns, profile, kind_columns=None):
+def to_contract(output, turns, *rest):
     output = dict(output)
     grants = []
     for g in output["grants"]:
@@ -56,7 +56,7 @@ def to_contract(output, turns, profile, kind_columns=None):
     if scope == "all":
         for key in ("targets", "excluded"):
             output[key] = [{**t, "quote": rewrite(t["quote"], turns)} for t in output.get(key, [])]
-    return original(output, turns, profile, kind_columns)
+    return original(output, turns, *rest)
 
 
 compiler.to_contract = to_contract

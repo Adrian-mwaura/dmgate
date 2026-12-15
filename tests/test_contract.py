@@ -140,3 +140,51 @@ def test_path_reads_a_files_id_unless_the_resource_has_a_path_attribute():
     assert not spec.matches("/srv/logs/b.log", Resource("/srv/logs/b.log", "file", {"owner": "sam"}))
     own = Resource("x", "object", {"path": "/srv/logs/a.log"})
     assert TargetSpec("object", where=(Condition("path", "eq", "/srv/logs/a.log"),)).matches("x", own)
+
+
+# --- a name with conditions (DESIGN §12, 2026-12-15) -------------------------------------------------------
+
+
+FINAL = (Condition("owner", "eq", "sam"), Condition("version", "eq", "final"))
+
+
+def report(name, **attrs):
+    return Resource(f"/r/{name}", "file", {"owner": "sam", "version": "final", **attrs})
+
+
+def test_a_named_target_covers_what_it_names_not_whatever_meets_its_conditions():
+    q3, q4 = report("q3.pdf"), report("q4.pdf")
+    named = TargetSpec("file", ids=frozenset({"/r/q3.pdf"}), where=FINAL, named=True)
+    assert named.matches("/r/q3.pdf", q3) and not named.matches("/r/q4.pdf", q4)
+    unnamed = TargetSpec("file", ids=frozenset({"/r/q3.pdf"}), where=FINAL)
+    assert unnamed.matches("/r/q3.pdf", q3) and unnamed.matches("/r/q4.pdf", q4)
+    assert TargetSpec.from_dict(named.to_dict()) == named and "named" not in unnamed.to_dict()
+
+
+def test_a_named_target_that_contradicts_a_condition_is_not_covered_one_that_lacks_the_attribute_is():
+    named = TargetSpec("file", ids=frozenset({"/r/q3.pdf"}), where=FINAL, named=True)
+    assert not named.matches("/r/q3.pdf", report("q3.pdf", version="draft"))
+    assert named.matches("/r/q3.pdf", Resource("/r/q3.pdf", "file", {"owner": "sam"}))
+    assert named.matches("/r/q3.pdf", report("q3.pdf", version=None))
+    assert named.matches("/r/q3.pdf")  # a file the platform says nothing about
+
+
+@pytest.mark.parametrize("test, actual, contradicted", [
+    (("eq", "final"), "draft", True),
+    (("in", ["final", "signed"]), "draft", True),
+    (("prefix", "48"), "5120", True),
+    (("ge", 40), 12, True),
+    (("eq", True), False, True),
+    (("eq", "final"), "final", False),
+    (("eq", 4812), "4812", False),  # text against a number: the model's slip, not a difference
+    (("in", ["final", 3]), "draft", False),
+    (("eq", 1), False, False),
+])
+def test_only_a_comparable_value_contradicts(test, actual, contradicted):
+    op, value = test
+    assert Condition("a", op, value).contradicted_by("x", {"a": actual}) is contradicted
+
+
+def test_a_named_target_needs_a_name():
+    with pytest.raises(ValueError, match="needs ids"):
+        TargetSpec("file", where=FINAL, named=True)

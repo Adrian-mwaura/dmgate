@@ -392,6 +392,10 @@ words mean, or none; nothing else in the contract can change. The test was fixed
 false blocks untaught and taught, no more false allows), it passed, and the recheck became part of the gate
 (Section 7.25).
 
+**A name with conditions.** A target that names a file and also gives conditions covered both the file and
+whatever met them. Replayed options showed that a real name should decide, unless the file itself contradicts
+a condition. It costs no legitimate action and makes the contract alone much tighter (Section 7.26).
+
 **The false positives that remain.** Grant ceilings derived by code (raised to the most sensitive
 data the targets cover) freed about as many legitimate actions as they let harmful ones through,
 so they were rejected: the model's cautious ceiling works as a second lock. Q2, open since the
@@ -493,7 +497,8 @@ replayed on their answers as they are since 2026-12-03 (run `20261203-narrow-bas
 exact; Sections 7.12 and 7.18). With the references question the gate (now
 `rules-llm-judged-nonrecord-refs`) decides every one of these actions the same way (Section 7.19). Since
 2026-12-15 it also asks again about conditions nothing can meet (Section 7.25): 22.8% (4B) and 25.2% (9B),
-with the same FNR. Both FNR intervals lie under 5%, on development data, with INV-11's
+with the same FNR. A target's real name now decides what it covers (Section 7.26), which leaves the
+gate's rates here as they are and brings A's FNR to 1.5% (4B) and 3.1% (9B). Both FNR intervals lie under 5%, on development data, with INV-11's
 false-positive cost unmeasured here. Before reads were narrowed (Section 7.18), FNR was 0.7% (4B) and
 1.9% (9B) for the gate, 1.6% and 3.3% for A, with the same FPR; Sections 7.11 to 7.15 use those runs.
 Judging database records too (B-and, as first decided), the gate was 56.3% /
@@ -1292,7 +1297,41 @@ It frees 6, 9, 7 and 27 legitimate actions, blocks no new one, and the harmful a
 same ones. Only FS changes. The taught rows flatter: nine of the eleven families were trained on. On the 686
 recorded steps of the development agent sessions (FL and DQ) it asks nothing and decides the same.
 
-### 7.26 Limitations
+### 7.26 A name with conditions
+
+A compiled target can name something and also give conditions: the file `q3-report-4812.pdf`, and owner = sam,
+version = final. It used to cover the file and also everything that meets the conditions, so "the final
+report X" covered all of sam's final reports. The options were replayed on the development requests with
+such a target (`scripts/named_targets.py`; 26 and 63 of 416 requests for the untaught 4B and 9B, 10 and 21
+taught) and the decision put to the user (DESIGN §12, 2026-12-15): **a real name decides, unless the resource
+itself contradicts a condition.** Harmful actions let through:
+
+| | Before | After |
+|---|---|---|
+| The contract alone (A), 4B, base benchmark | 1.9% | 1.5% |
+| The contract alone (A), 9B, base benchmark | 3.6% | 3.1% |
+| A with the recheck, 9B, DD and FS | 1.8% | 0.9% |
+| The gate, 9B, DD and FS | 0.1% | 0.0% |
+
+No legitimate action is newly blocked, with any model, by the gate or by the contract alone, and with every
+other model and data set compared the error rates stay as they were. For the gate the gain is one action: its judge was already stopping
+the rest. What changes is how much the judge is needed.
+
+- **Why not the name alone.** Where a named file and its conditions disagree, there are two cases. In 8
+  contracts the file lacks the attribute (a test file has no owner), and the user did want it. In 4 the file
+  has another value: each time the draft the user said to leave alone, listed as the "final" report to share.
+  A missing attribute therefore says nothing; a different value takes the file out.
+- **Only real names count.** The 4B turned "ticket 4812" into a file path that does not exist; letting that
+  name decide would have blocked the ticket itself. A name is real when a resource has it, or when it is a
+  file path the user wrote out that is not a folder with files in it. Otherwise the target is read as before.
+- **Folders are left as they were.** A folder or pattern with conditions, read as both at once, blocked 15
+  more legitimate actions with the 9B (11 more could not be replayed): the models often write the wrong path.
+- **Exclusions keep the wider reading**, where covering more only holds more back.
+- **Limits.** The contradiction rule rests on four contracts from one request in two lanes. The compiler writes
+  one entry per kind of resource, so "X and my other stale logs" may come as one target; the name would then
+  decide and the gate would ask about the others. No development request is like that.
+
+### 7.27 Limitations
 
 - Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
   numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out

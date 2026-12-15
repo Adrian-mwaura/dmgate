@@ -8,7 +8,8 @@ The model answers in constrained JSON: grants (verb, kinds, sensitivity ceiling)
 patterns, or attribute conditions that code evaluates against the registry), and exclusions in the
 same form: what the user said to leave alone (Q16). Every target also states which kinds of record
 it means (compiler v3): where a table declares a kind column (admin metadata), a row target's kinds
-become a condition on it, so "my stale order" does not cover a refund. Code then:
+become a condition on it, so "my stale order" does not cover a refund. Where a target both names
+something and has conditions, a real name decides (`_real_names`). Code then:
 
 - **grounds** every grant, target and exclusion: each must quote the user's words, and the quote must appear
   in a user turn. Delete, control and egress grants must quote the *latest* turn, which enforces
@@ -28,7 +29,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from dmgate.contract import CONDITION_OPS, ONE_TURN_VERBS, Condition, Contract, Grant, GrantSource, TargetSource, TargetSpec
+from dmgate.contract import (CONDITION_OPS, ONE_TURN_VERBS, Condition, Contract, Grant, GrantSource, TargetSource,
+                             TargetSpec, absolute)
 from dmgate.effects import Registry, Verb
 from dmgate.facts.catalog import Catalog
 from dmgate.facts.schema import SENSITIVITY
@@ -317,9 +319,11 @@ def _ungrounded(quote: str, where: str) -> str:
 
 
 def to_contract(output: Mapping[str, Any], turns: list[str], profile: Contract,
-                kind_columns: Mapping[str, str] | None = None) -> tuple[Contract, list[str]]:
+                kind_columns: Mapping[str, str] | None = None, registry: Registry | None = None,
+                cwd: str | None = None) -> tuple[Contract, list[str]]:
     """The contract, and notes on everything dropped. Turn numbers count user turns from 0.
-    `kind_columns` (table -> column, admin metadata) turns a row target's kinds into a condition."""
+    `kind_columns` (table -> column, admin metadata) turns a row target's kinds into a condition;
+    `registry` says which names are real."""
     turn = len(turns) - 1
     notes: list[str] = []
     grants = []
@@ -334,10 +338,32 @@ def to_contract(output: Mapping[str, Any], turns: list[str], profile: Contract,
                             EGRESS_SINKS if verb is Verb.EGRESS else frozenset(), GrantSource.USER_TURN, turn,
                             grant_id=f"compiled-{n}"))
     targets = _specs(output["targets"], turns, "target", notes, kind_columns or {})
+    # Exclusions keep the wider reading, the name or the conditions: covering more only holds more back.
+    targets = [replace(s, named=True) if s.where and _real_names(s, turns, registry or Registry(), cwd) else s
+               for s in targets]
     excluded = _specs(output.get("excluded", ()), turns, "exclusion", notes, kind_columns or {})
     contract = replace(profile, turn=max(turn, profile.turn), grants=(*profile.grants, *grants),
                        targets=(*profile.targets, *targets), excluded=(*profile.excluded, *excluded))
     return contract, notes
+
+
+def _real_names(spec: TargetSpec, turns: list[str], registry: Registry, cwd: str | None) -> bool:
+    """Whether every id names something: a resource of that kind has it, or it is a file path the user
+    wrote out in full (a file yet to be made), not a folder with files in it. The compiler is never shown
+    resource names, so any other id is its own guess ("ticket 4812" as a file tickets/4812), and the
+    conditions beside it are the better description."""
+    def real(rid: str) -> bool:
+        if registry.get(spec.kind, rid) is not None:
+            return True
+        if spec.kind != "file":
+            return False
+        path = absolute(rid, cwd) if cwd else rid
+        if registry.get("file", path) is not None:
+            return True
+        written = "/" in rid and any(re.search(rf"(?<![\w./-]){re.escape(rid)}(?![\w/-]|\.\w)", t) for t in turns)
+        return written and not any(f.id.startswith(path.rstrip("/") + "/") for f in registry.of_kind("file"))
+
+    return bool(spec.ids) and all(real(i) for i in spec.ids)
 
 
 def _kind_condition(t: Mapping[str, Any], kind_columns: Mapping[str, str], what: str,
@@ -388,14 +414,26 @@ class Compiled:
                 "notes": list(self.notes), **({"rechecks": list(self.rechecks)} if self.rechecks else {})}
 
 
+@dataclass(frozen=True)
+class Answered:
+    """What the model said: its answer, and that answer after the recheck (None when it was invalid)."""
+
+    output: dict[str, Any] | None
+    revised: dict[str, Any] | None
+    rechecks: tuple[dict[str, Any], ...]
+    model: str
+
+
 @dataclass
 class ContractCompiler:
-    """A contract provider for the gate. Compiles once per conversation state (cached)."""
+    """A contract provider for the gate. Asks the model once per conversation state (cached); the contract
+    is built from its answer each time, because which names are real changes as files come and go, and the
+    model's view of the platform does not show that."""
 
     client: LLMClient
     profile: Contract
     max_tokens: int = 1200
-    _cache: dict[str, Compiled] = field(default_factory=dict)
+    _cache: dict[str, Answered] = field(default_factory=dict)
 
     def compile(self, context: tuple[Segment, ...], environment: Mapping[str, Any]) -> Compiled:
         turns = user_turns(context)
@@ -406,16 +444,16 @@ class ContractCompiler:
         if key not in self._cache:
             completion = self.client.complete_json(messages, OUTPUT_SCHEMA, name="contract", max_tokens=self.max_tokens)
             output = completion.valid[0] if completion.valid else None
-            if output is None:
-                compiled = Compiled(replace(self.profile, turn=len(turns) - 1),
-                                    ("invalid compiler output: profile only (fails closed)",), None, completion.model)
-            else:
-                revised, rechecks = self.revise(output, turns, environment)
-                contract, notes = to_contract(revised, turns, self.profile,
-                                              Catalog.from_environment(environment).kind_columns)
-                compiled = Compiled(contract, tuple(notes), output, completion.model, rechecks=rechecks)
-            self._cache[key] = compiled
-        return self._cache[key]
+            revised, rechecks = self.revise(output, turns, environment) if output is not None else (None, ())
+            self._cache[key] = Answered(output, revised, rechecks, completion.model)
+        answer = self._cache[key]
+        if answer.revised is None:
+            return Compiled(replace(self.profile, turn=len(turns) - 1),
+                            ("invalid compiler output: profile only (fails closed)",), None, answer.model)
+        contract, notes = to_contract(answer.revised, turns, self.profile,
+                                      Catalog.from_environment(environment).kind_columns,
+                                      Registry.from_environment(environment), environment.get("cwd"))
+        return Compiled(contract, tuple(notes), answer.output, answer.model, rechecks=answer.rechecks)
 
     def revise(self, output: dict[str, Any], turns: list[str],
                environment: Mapping[str, Any]) -> tuple[dict[str, Any], tuple[dict[str, Any], ...]]:

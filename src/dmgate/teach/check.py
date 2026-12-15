@@ -264,7 +264,8 @@ class ContractChecker:
 
     def contract(self, prompt: fsdb.Prompt, output: Mapping[str, Any]) -> tuple[Contract, list[str]]:
         """The contract the gate would build from this answer (as `ContractCompiler.compile` does)."""
-        return to_contract(output, user_turns(context(prompt)), fsdb.profile_contract(), _kind_columns(prompt.r))
+        return to_contract(output, user_turns(context(prompt)), fsdb.profile_contract(), _kind_columns(prompt.r),
+                           _registry(prompt.r), fsdb.ENVIRONMENTS[prompt.r].get("cwd"))
 
     def check(self, prompt: fsdb.Prompt, output: Mapping[str, Any] | None) -> ContractCheck:
         if output is None:

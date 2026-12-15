@@ -97,7 +97,7 @@ RULE_GATES = ("rules-profile-only", "rules-oracle-contract", "rules-llm", *JUDGE
               *RECHECKED_GATES)
 MODEL_GATES = ("llm-judge",)  # E1, route 1: the model alone
 # The gate (DESIGN §12): position 2 as revised, the request's references, and since 2026-12-15 the recheck.
-# Names say what a gate does, so a name in an old run still means what it meant then.
+# Names say which questions a gate asks; how code reads the answers is the commit's (a run records it).
 GATE = f"rules-llm-judged-nonrecord{REFS}{RECHECK}"
 
 

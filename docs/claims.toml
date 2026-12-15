@@ -2887,3 +2887,54 @@ derived = "dmgate-agent-eval on 20261202-225039-measure/qwen38-27b-fp8/sessions.
 doc = "DESIGN.md"
 anchor = '''| 2026-12-15 | **The recheck is part of the gate**'''
 reason = "the table in PROGRESS 7.25 (claims above): 20261215-dev-untaught-replay, 20261215-dev-taught-replay and 20261215-dev-gate-replay"
+
+# ---------------------------------------------------------------- a name with conditions (PROGRESS 7.26)
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The contract alone (A), 4B, base benchmark | 1.9% | 1.5% |'''
+from = ["20261215-dev-untaught-replay/4b-rules-llm: FNR", "20261215-named-replay/dev-4b-rules-llm: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The contract alone (A), 9B, base benchmark | 3.6% | 3.1% |'''
+from = ["20261215-dev-untaught-replay/9b-rules-llm: FNR", "20261215-named-replay/dev-9b-rules-llm: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| A with the recheck, 9B, DD and FS | 1.8% | 0.9% |'''
+from = ["20261215-held-out-recheck-replay/9b-rules-llm-recheck: FNR", "20261215-named-replay/held-out-9b-rules-llm-recheck: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The gate, 9B, DD and FS | 0.1% | 0.0% |'''
+from = ["20261215-held-out-recheck-replay/9b-rules-llm-judged-nonrecord-refs-recheck: FNR", "20261215-named-replay/held-out-9b-rules-llm-judged-nonrecord-refs-recheck: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''A's FNR to 1.5% (4B) and 3.1% (9B)'''
+from = ["20261215-named-replay/dev-4b-rules-llm: FNR", "20261215-named-replay/dev-9b-rules-llm: FNR"]
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''26 and 63 of 416 requests for the untaught 4B and 9B, 10 and 21
+taught'''
+derived = "results/20261215-named-targets/compare.json (scripts/named_targets.py): <rung>.requests_mixing, requests"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''In 8
+  contracts the file lacks the attribute (a test file has no owner), and the user did want it. In 4 the file
+  has another value'''
+derived = "results/20261215-named-targets/compare.json (scripts/named_targets.py): names, 'file: real, lacks' (4, 0, 3, 1) and 'file: real, contradicts' (0, 1, 2, 1) for 4b, 4b-t1, 9b, 9b-t1; each read by hand: FX requests naming test_dates.py, and FS-S2-B1 in its negation variant"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''blocked 15
+  more legitimate actions with the 9B (11 more could not be replayed)'''
+derived = "results/20261215-named-targets/compare.json (scripts/named_targets.py): 9b.gate.folder: newly_blocked 15, not_asked 11 (4 of them legitimate, all blocked today)"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-15 | **A real name decides what a target covers'''
+reason = "results/20261215-named-targets/compare.json (scripts/named_targets.py) and 20261215-named-replay, against the runs in PROGRESS 7.26's claims"
