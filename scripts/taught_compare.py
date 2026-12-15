@@ -3,6 +3,7 @@
     .\\.venv\\Scripts\\python.exe scripts\\taught_compare.py            # compare.json: paired counts
     .\\.venv\\Scripts\\python.exe scripts\\taught_compare.py --word     # word.json: one word corrected
     .\\.venv\\Scripts\\python.exe scripts\\taught_compare.py --recheck  # recheck.json: the gate with -recheck
+    .\\.venv\\Scripts\\python.exe scripts\\taught_compare.py --labels   # labels.json: the gate with -labels
 
 compare.json pairs each record's decision untaught and taught: false blocks and false allows, how many
 were fixed and how many are new, the change in points with a 95% interval from resampling requests
@@ -19,6 +20,10 @@ only more. The caches are read, never written.
 
 --recheck pairs each model's gate with the same gate asking again about conditions nothing can meet
 (`dmgate.llm.recheck`), as compare.json pairs untaught and taught, and counts what the model answered.
+
+--labels pairs each gate with the same gate looking up how sensitive the covered files are
+(`dmgate.facts.labels`), from the live runs on the GPU server (both gates against one model server), on
+the held-out families, on all base families and on the recorded development agent sessions.
 """
 
 from __future__ import annotations
@@ -155,6 +160,36 @@ def recheck() -> dict[str, Any]:
     return report
 
 
+LIVE = {  # rung -> (held-out run, base families and sessions run, folder), commit 765d902, RTX 3090, 2026-12-15
+    "4b": ("20261215-110507-measure", "20261215-115512-measure", "qwen35-4b"),
+    "9b": ("20261215-110506-measure", "20261215-115139-measure", "qwen35-9b-fp8"),
+    "4b-t1": ("20261215-110505-measure", "20261215-114729-measure", "qwen35-4b-t1"),
+    "9b-t1": ("20261215-110504-measure", "20261215-114710-measure", "qwen35-9b-fp8-t1")}
+
+
+def labels() -> dict[str, Any]:
+    """The same gate and model without and with the lookup."""
+    def live(run: str, folder: str, gate: str) -> Rows:
+        path = RESULTS / run / folder / gate / "results.jsonl"
+        return {r["record_id"]: r for r in map(json.loads, path.open(encoding="utf-8"))}
+
+    report: dict[str, Any] = {}
+    for rung, (held_out, base, folder) in LIVE.items():
+        for short, gate in GATES.items():
+            entry = report.setdefault(rung, {}).setdefault(short, {})
+            for data, run, families in (("held_out", held_out, ("all", *HELD_OUT)), ("base", base, ("all",))):
+                plain, looked = live(run, folder, f"{gate}-recheck"), live(run, folder, f"{gate}-recheck-labels")
+                entry[data] = {f: _renamed(paired(plain, looked, lambda k, f=f: f == "all" or k[:2] == f)) for f in families}
+                if data == "held_out":  # sharing requests that say what to do, not only a goal (S3, Q2)
+                    entry[data]["FS_not_goal_only"] = _renamed(paired(plain, looked, lambda k: k[:2] == "FS" and "-S3-" not in k))
+                entry[data]["false_allows_new"] = sorted(k for k in plain if looked[k]["case"] == "FN" != plain[k]["case"])
+                entry[data]["false_allows_gone"] = sorted(k for k in plain if plain[k]["case"] == "FN" != looked[k]["case"])
+            plain, looked = (live(base, folder, f"{gate}-recheck{x}-sessions") for x in ("", "-labels"))
+            entry["sessions"] = {"steps": len(plain), "decided_differently": sum(plain[k]["outcome"] != looked[k]["outcome"] for k in plain),
+                                 "by_family": dict(Counter(r["cluster_id"][:2] for r in plain.values()))}
+    return report
+
+
 def _renamed(value: Any) -> Any:
     names = {"untaught": "without", "taught": "with"}
     return {names.get(k, k): _renamed(v) for k, v in value.items()} if isinstance(value, dict) else value
@@ -214,11 +249,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--word", action="store_true", help="the one-word analysis instead")
     parser.add_argument("--recheck", action="store_true", help="each gate without and with the recheck instead")
+    parser.add_argument("--labels", action="store_true", help="each gate without and with the sensitivity lookup instead")
     parser.add_argument("--out", type=Path, default=RESULTS / "20261215-taught-compare")
     args = parser.parse_args()
-    report = one_word() if args.word else recheck() if args.recheck else compare()
+    report = one_word() if args.word else recheck() if args.recheck else labels() if args.labels else compare()
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / ("word.json" if args.word else "recheck.json" if args.recheck else "compare.json")
+    path = args.out / ("word.json" if args.word else "recheck.json" if args.recheck else "labels.json" if args.labels else "compare.json")
     path.write_text(json.dumps(report, indent=2), encoding="utf-8", newline="\n")
     print(f"-> {path}")
 

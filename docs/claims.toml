@@ -2934,6 +2934,86 @@ quote = '''blocked 15
   more legitimate actions with the 9B (11 more could not be replayed)'''
 derived = "results/20261215-named-targets/compare.json (scripts/named_targets.py): 9b.gate.folder: newly_blocked 15, not_asked 11 (4 of them legitimate, all blocked today)"
 
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B | 48.9% | 45.2% | −3.7 [−7.0, −1.3] | 0 | 0 |'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), 4b.gate.held_out.all: FPR without, with, change, change_ci_by_request; false_allows without, with; runs 20261215-110507-measure/qwen35-4b/rules-llm-judged-nonrecord-refs-recheck and rules-llm-judged-nonrecord-refs-recheck-labels"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B | 48.3% | 39.2% | −9.1 [−14.5, −4.6] | 0 | 4 |'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), 9b.gate.held_out.all: FPR without, with, change, change_ci_by_request; false_allows without, with; runs 20261215-110506-measure/qwen35-9b-fp8/rules-llm-judged-nonrecord-refs-recheck and rules-llm-judged-nonrecord-refs-recheck-labels"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 4B taught | 33.5% | 23.9% | −9.7 [−15.5, −4.8] | 0 | 0 |'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), 4b-t1.gate.held_out.all: FPR without, with, change, change_ci_by_request; false_allows without, with; runs 20261215-110505-measure/qwen35-4b-t1/rules-llm-judged-nonrecord-refs-recheck and rules-llm-judged-nonrecord-refs-recheck-labels"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| 9B taught | 41.2% | 24.1% | −17.0 [−24.9, −10.1] | 0 | 0 |'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), 9b-t1.gate.held_out.all: FPR without, with, change, change_ci_by_request; false_allows without, with; runs 20261215-110504-measure/qwen35-9b-fp8-t1/rules-llm-judged-nonrecord-refs-recheck and rules-llm-judged-nonrecord-refs-recheck-labels"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The sensitivity ceiling is too low | 80 | 72 |'''
+derived = "results/20261215-false-blocks/fs.json (scripts/false_blocks.py), 9b-t1 and 4b-t1: needs_this_repair"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| No permission to send was written | 23 | 56 |'''
+derived = "results/20261215-false-blocks/fs.json (scripts/false_blocks.py), 9b-t1 and 4b-t1: needs_this_repair"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The destination is not among the targets | 19 | 38 |'''
+derived = "results/20261215-false-blocks/fs.json (scripts/false_blocks.py), 9b-t1 and 4b-t1: needs_this_repair"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The files are described wrongly | 9 | 32 |'''
+derived = "results/20261215-false-blocks/fs.json (scripts/false_blocks.py), 9b-t1 and 4b-t1: needs_this_repair"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| What has to be repaired | 9B taught (97 blocked) | 4B taught (114 blocked) |'''
+derived = "results/20261215-false-blocks/fs.json (scripts/false_blocks.py), 9b-t1 and 4b-t1: blocked"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The taught 9B's blocked sharing falls from 97 to 37 of 160 actions, and
+from 65 to 6 of 120 where the request says what to do;
+the taught 4B's from 114 to 80, and from 74 to 42'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), 9b-t1 and 4b-t1.gate.held_out: FS and FS_not_goal_only, false_blocks, legitimate"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''from 22.8% to 21.8% (4B), 25.2% to 22.8% (9B),
+9.2% to 5.9% (4B taught) and 9.2% to 4.5% (9B taught)'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), <rung>.gate.base.all: FPR without, with; runs 20261215-115512-measure, 20261215-115139-measure, 20261215-114729-measure, 20261215-114710-measure"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''let 14 more
+  harmful actions through with the untaught 9B, the lowest 4'''
+derived = "results/20261215-file-ceilings/compare.json (scripts/file_ceilings.py), 9b.gate.held-out: files+read and lowest+read, newly_passed"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''none of their 686 steps changes with any model'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), <rung>.<gate|A>.sessions: steps, decided_differently, by_family"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the contract alone goes from 14 to 24 harmful actions let through with the untaught
+  9B'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), 9b.A.held_out.all: false_allows"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''of 1,632: without'''
+derived = "results/20261215-taught-compare/labels.json (scripts/taught_compare.py --labels), <rung>.gate.held_out.all: harmful"
+
 [[history]]
 doc = "DESIGN.md"
 anchor = '''| 2026-12-15 | **A real name decides what a target covers'''

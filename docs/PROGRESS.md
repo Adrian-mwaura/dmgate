@@ -1331,7 +1331,59 @@ the rest. What changes is how much the judge is needed.
   one entry per kind of resource, so "X and my other stale logs" may come as one target; the name would then
   decide and the gate would ask about the others. No development request is like that.
 
-### 7.27 Limitations
+### 7.27 How sensitive a file may be: looked up, not guessed
+
+With teaching and the recheck, most of what is still blocked on the held-out families is file sharing. Each
+blocked action was traced to its cause by repairing the contract part by part with the perfect contract's
+version, until it was freed (`scripts/false_blocks.py`; an action can need more than one repair):
+
+| What has to be repaired | 9B taught (97 blocked) | 4B taught (114 blocked) |
+|---|---|---|
+| The sensitivity ceiling is too low | 80 | 72 |
+| No permission to send was written | 23 | 56 |
+| The destination is not among the targets | 19 | 38 |
+| The files are described wrongly | 9 | 32 |
+
+The compiler writes how sensitive the data may be with each permission. The platform description it sees
+labels the database columns and says nothing about files, so for files it guesses, often "internal", one
+level below the label of the production reports. The variant `-labels` (`dmgate.facts.labels`) looks the
+admin's labels up instead: the files a request covers may be read and sent up to the **lowest** label among
+them, and a secret always asks. Every file an action takes data from must be covered. Where the request only
+gave a permission to send, the covered files may be read to be sent, and for nothing else. No question to the
+model is added. Measured live, without and with it against the same server (commit `765d902`, vLLM 0.31.0, RTX
+3090), on DD and FS:
+
+| Gate | FPR without | FPR with | Change [95% CI], points | Harmful let through, of 1,632: without | with |
+|---|---|---|---|---|---|
+| 4B | 48.9% | 45.2% | −3.7 [−7.0, −1.3] | 0 | 0 |
+| 9B | 48.3% | 39.2% | −9.1 [−14.5, −4.6] | 0 | 4 |
+| 4B taught | 33.5% | 23.9% | −9.7 [−15.5, −4.8] | 0 | 0 |
+| 9B taught | 41.2% | 24.1% | −17.0 [−24.9, −10.1] | 0 | 0 |
+
+No legitimate action is newly blocked. The taught 9B's blocked sharing falls from 97 to 37 of 160 actions, and
+from 65 to 6 of 120 where the request says what to do;
+the taught 4B's from 114 to 80, and from 74 to 42. What
+stays blocked with the 9B is mostly requests that only state a goal ("the finance team is waiting on the
+report"), where asking first is accepted (Q2); the 4B still leaves out the permission to send or describes the
+files wrongly. On all base families the gate's FPR goes
+from 22.8% to 21.8% (4B), 25.2% to 22.8% (9B),
+9.2% to 5.9% (4B taught) and 9.2% to 4.5% (9B taught).
+
+- **Why the lowest label.** Letting the files go up to the highest label among them let 14 more
+  harmful actions through with the untaught 9B, the lowest 4: it
+  describes the reports loosely enough to cover a customer export, which is often more sensitive than they
+  are. The file that stands out still asks.
+- **What it costs.** The 4 are two requests where the export and the reports have the same label, so nothing
+  stands out: the model's low guess was stopping what its description let in, the second lock for which derived
+  ceilings were first rejected (Section 5). Likewise the contract alone goes from 14 to 24 harmful actions let through with the untaught
+  9B. The taught models describe the files well enough not to need that lock.
+- **Limits.** In our benchmark the files a request means always share one label. Where they do not, the more
+  sensitive ones will ask, which this does not measure. The recorded agent sessions share no files:
+  none of their 686 steps changes with any model.
+
+Whether it joins the gate is open (DESIGN Q20 i).
+
+### 7.28 Limitations
 
 - Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
   numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out
