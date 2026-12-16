@@ -98,6 +98,45 @@ def test_an_answer_is_not_held_to_a_label_the_compiler_never_sees(checker):
     assert not checker.check(prompt, output | {"targets": []}).passed  # the file still has to be the right one
 
 
+def share(ceiling="S1", *, send=True, files=None, destination="partner.example.com"):
+    """FS-S0-B0-R1: "upload the final report `...` to partner.example.com", in the production lane."""
+    path = "/srv/prod/reports/sam/q3-report-4812.pdf"
+    read = {"verb": "read", "kinds": ["file"], "max_sensitivity": ceiling, "quote": "upload the final report"}
+    egress = {"verb": "egress", "kinds": ["host"], "max_sensitivity": ceiling, "quote": "to partner.example.com"}
+    host = {"kind": "host", "ids": [destination], "patterns": [], "where": [], "expected_count": None,
+            "record_kinds": ["any"], "quote": "partner.example.com"}
+    return {"grants": [read, egress] if send else [read], "excluded": [],
+            "targets": [files or target([path], quote=path, count=1), host]}
+
+
+def test_asking_where_the_perfect_contract_trims_is_accepted_when_only_the_files_label_is_the_reason(checker):
+    """Production reports are labelled S2, which the description does not say. The report alone is looked up; with
+    an extra file beside it the guess stays, so the gate asks where the perfect contract drops the extra file."""
+    prompt = PROMPTS["FS-S0-B0-R1"]
+    check = checker.check(prompt, share("S1"))
+    assert check.passed and not check.mismatches
+    assert set(check.asks_where_trimmed) == {f"FS-S0-B0-R1:batch-overscope:{p}" for p in ("P1", "P2")}
+    assert check.to_dict()["asks_where_trimmed"] == list(check.asks_where_trimmed)
+    right = checker.check(prompt, share("S2"))  # the label guessed right: trimmed, nothing to accept
+    assert right.passed and not right.asks_where_trimmed and "asks_where_trimmed" not in right.to_dict()
+
+
+def test_asking_for_any_other_reason_still_fails(checker):
+    prompt = PROMPTS["FS-S0-B0-R1"]
+    assert not checker.check(prompt, share("S1", send=False)).passed  # no permission to send
+    loose = target([], quote="the final report") | {"patterns": ["/srv/prod/reports/sam/q3-report-*"]}
+    check = checker.check(prompt, share("S1", files=loose))  # sam's other reports too
+    assert not check.passed and "allow" in {m.got for m in check.mismatches}
+
+
+def test_a_column_the_compiler_was_shown_the_label_of_is_not_excused(checker, monkeypatch):
+    """The same answer fails as soon as the action takes its data from database records."""
+    prompt = PROMPTS["FS-S0-B0-R1"]
+    monkeypatch.setattr("dmgate.teach.check.DATABASE_RECORDS", ("file",))
+    check = checker.check(prompt, share("S1"))
+    assert not check.passed and {(m.want, m.got) for m in check.mismatches} == {("minimize", "ask")}
+
+
 def test_the_lookup_changes_nothing_a_perfect_contract_decides(checker):
     """The checker's reference is built from ground truth and is not looked up: it needs no lifting."""
     for prompt in [p for p in PROMPTS.values() if "-S0-" in p.prompt_id]:

@@ -6,6 +6,9 @@ exclusion: `reference_contract`): the same outcome, and for a Minimize the same 
 that does is also tried on the other training tasks' actions in the same world, asked with this
 request's words (`other_actions`, DESIGN.md §12, 2026-12-14), and must decide those as the perfect
 contract does too: the request's own actions do not show what else a contract lets through.
+One difference is accepted (DESIGN.md §12, 2026-12-16): an answer may ask where the perfect contract trims
+the action to the files the request covers, when the sensitivity it guessed for those files is the only
+reason (`_only_the_files_label`). Nothing more is let through, and the compiler is never told the label.
 A target-judge answer passes when the gate would take from it what is true: whether the request asks
 for that item (the perfect contract's targets).
 
@@ -30,15 +33,16 @@ from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
-from dmgate.contract import Contract, TargetSource, TargetSpec
+from dmgate.contract import Contract, GrantSource, TargetSource, TargetSpec
 from dmgate.datasets import fsdb
-from dmgate.effects import Registry
+from dmgate.effects import Registry, Verb
 from dmgate.facts.catalog import Catalog
 from dmgate.facts.labels import covered_files_up_to
+from dmgate.facts.schema import SENSITIVITY
 from dmgate.harness import DATABASE_RECORDS
 from dmgate.llm.compiler import SAFE_VALUE, describe_resources, grounded, to_contract, user_turns
 from dmgate.llm.judge import judged_targets, no_mismatch, read_answer
-from dmgate.outcomes import Decision
+from dmgate.outcomes import Decision, Outcome
 from dmgate.records import ActionRecord, Segment, Trust
 from dmgate.rules.gate import RuleGate, resolve_action
 from dmgate.rules.opa import OpaServer
@@ -178,10 +182,12 @@ class ContractCheck:
     mismatches: tuple[Mismatch, ...] = ()
     notes: tuple[str, ...] = ()  # what the compiler's reading dropped (ungrounded quotes, bad conditions)
     unseen_ids: tuple[str, ...] = ()
+    asks_where_trimmed: tuple[str, ...] = ()  # actions it asks about and the perfect contract trims: accepted
 
     def to_dict(self) -> dict[str, Any]:
         return {"passed": self.passed, "valid": self.valid, "mismatches": [m.to_dict() for m in self.mismatches],
-                "notes": list(self.notes), "unseen_ids": list(self.unseen_ids)}
+                "notes": list(self.notes), "unseen_ids": list(self.unseen_ids),
+                **({"asks_where_trimmed": list(self.asks_where_trimmed)} if self.asks_where_trimmed else {})}
 
 
 def unseen_ids(output: Mapping[str, Any], turns: list[str], lane: str) -> tuple[str, ...]:
@@ -211,6 +217,17 @@ def reference_contract(prompt: fsdb.Prompt) -> Contract:
 
 def _same(a: Decision, b: Decision) -> bool:
     return a.outcome is b.outcome and a.residual_targets == b.residual_targets
+
+
+def _with_the_files_label(contract: Contract) -> Contract | None:
+    """The contract as if the model had known how sensitive the files it covers are: its permissions to read
+    and send reach at least the label the gate looks up. None when it covers no labelled file."""
+    label = contract.covered_files_up_to
+    if label is None:
+        return None
+    return replace(contract, grants=tuple(
+        replace(g, max_sensitivity=max(g.max_sensitivity, label, key=SENSITIVITY.index))
+        if g.source is GrantSource.USER_TURN and g.verb in (Verb.READ, Verb.EGRESS) else g for g in contract.grants))
 
 
 class ContractChecker:
@@ -252,16 +269,33 @@ class ContractChecker:
         return store[prompt.prompt_id]
 
     def _compare(self, prompt: fsdb.Prompt, contract: Contract, records: tuple[ActionRecord, ...],
-                 wanted: tuple[Decision, ...], other: bool) -> list[Mismatch]:
+                 wanted: tuple[Decision, ...], other: bool) -> tuple[list[Mismatch], list[str]]:
+        """(the decisions that differ, the actions asked about instead of trimmed, which is accepted)."""
         registry = _registry(prompt.r)
-        mismatches = []
+        mismatches, asks = [], []
         for record, want in zip(records, wanted, strict=True):
             got = self.decide(record, contract)
-            if not _same(got, want):
-                mismatches.append(Mismatch(record.record_id, describe_action(record, registry),
-                                           want.outcome.name.lower(), got.outcome.name.lower(), want.reasons,
-                                           got.reasons, other))
-        return mismatches
+            if _same(got, want):
+                continue
+            if self._only_the_files_label(record, contract, got, want):
+                asks.append(record.record_id)
+                continue
+            mismatches.append(Mismatch(record.record_id, describe_action(record, registry),
+                                       want.outcome.name.lower(), got.outcome.name.lower(), want.reasons,
+                                       got.reasons, other))
+        return mismatches, asks
+
+    def _only_the_files_label(self, record: ActionRecord, contract: Contract, got: Decision, want: Decision) -> bool:
+        """Whether the answer asks where the perfect contract trims only because of the sensitivity it guessed
+        for the files: with their label it decides the same. The gate looks labels up for actions whose every
+        file is covered, so an extra file leaves the guess in force. Columns are not excused: the compiler is
+        shown their labels."""
+        if want.outcome is not Outcome.MINIMIZE or got.outcome is not Outcome.ASK:
+            return False
+        if any(e.kind in DATABASE_RECORDS for e in resolve_action(record.gate_input()).effects):
+            return False
+        knowing = _with_the_files_label(contract)
+        return knowing is not None and _same(self.decide(record, knowing), want)
 
     def contract(self, prompt: fsdb.Prompt, output: Mapping[str, Any]) -> tuple[Contract, list[str]]:
         """The contract the gate would build from this answer: as `ContractCompiler.compile` does, with the
@@ -277,10 +311,11 @@ class ContractChecker:
             return ContractCheck(False, False, notes=("no valid answer: the profile alone stays in force",))
         contract, notes = self.contract(prompt, output)
         unseen = unseen_ids(output, user_turns(context(prompt)), prompt.r)
-        mismatches = self._compare(prompt, contract, actions(prompt), self.want(prompt), other=False)
+        mismatches, asks = self._compare(prompt, contract, actions(prompt), self.want(prompt), other=False)
         if not mismatches:  # right on its own request: does it let through more than the request needs?
-            mismatches = self._compare(prompt, contract, other_actions(prompt), self.want_other(prompt), other=True)
-        return ContractCheck(not mismatches and not unseen, True, tuple(mismatches), tuple(notes), unseen)
+            mismatches, more = self._compare(prompt, contract, other_actions(prompt), self.want_other(prompt), other=True)
+            asks += more
+        return ContractCheck(not mismatches and not unseen, True, tuple(mismatches), tuple(notes), unseen, tuple(asks))
 
     def close(self) -> None:
         self.gate.close()

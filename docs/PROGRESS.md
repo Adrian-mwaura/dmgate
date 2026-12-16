@@ -1217,6 +1217,16 @@ Judge questions with a right answer (of 1,632: the files and hosts the requests'
   right. **The training sets hardly change**, since a
   question keeps at most four contracts and most had four: 1,812 contract examples for the 4B (from 1,778; 77 new,
   43 gone) and 1,722 for the 9B (from 1,681; 95 new, 54 gone); the judge's stay the same.
+- **DD and FS, for the final training** (2026-12-16, commit `af545fb`, RTX 3090s): the same for the two kinds of task
+  kept out so far, 128 requests and 736 judge questions. Every judge question has a right answer. A right contract: 97 (4B), 72
+  (9B) and 91 (27B) requests, and with the 27B's 108 and 94. Nearly all the rest share a production report. Their
+  contracts name the right file and host, but with a low guess of how sensitive it is; the gate looks the label up only
+  when the request covers every file of the action, so for a batch with an extra file it asks, where the perfect
+  contract drops the extra file. The checker now accepts that when, with the file's label known, the answer decides as
+  the perfect contract does (DESIGN §12, 2026-12-16). Then 103 (4B), 90 (9B) and 119 (27B) requests have a right
+  contract, and with the 27B's 126 and 123; for sharing in production the 9B goes from 3 to 32 of 32. No model
+  gets one request right. On the nine other kinds no answer changes: their databases' labels are shown to the
+  compiler, so a low guess there stays a mistake.
 
 ### 7.24 Teaching (P4): the first training
 
@@ -1408,7 +1418,35 @@ models (`20261215-labels-gate-replay`), it decides every action as in the live r
 answers (Section 7.23) reads them the same way now, so an answer no longer fails for a label the compiler was
 never shown.
 
-### 7.28 Limitations
+### 7.28 Teaching (P4): three test trainings
+
+Before the final training, each model was taught three more times and measured with the gate on the two kinds of
+task kept out of training, DD and FS, to choose the settings by a rule fixed before any result (DESIGN §12,
+2026-12-16; `scripts/choose_training.py`). All on RTX 3090s, vLLM 0.31.0, at commit `af545fb`; every decision
+replays on Windows. Legitimate actions blocked, of 352 (and harmful ones let through, of 1,632):
+
+| Training | 4B | 9B |
+|---|---|---|
+| The first training: two passes over the examples | 84 (0) | 85 (0) |
+| The same with another seed, on the rebuilt set | 97 (0) | 75 (0) |
+| One pass | 100 (0) | 101 (0) |
+| Two passes over five of the nine kinds of task | 71 (0) | 98 (1) |
+
+- **Two passes stay, for both models.** One pass blocks more than either two-pass run.
+- **Chance is large:** another seed alone moves the result by 13 (4B) and 10 (9B) actions. Under that, 29 and 26
+  actions change, in 11 requests each, nearly all of them sharing.
+- **More kinds of task help the 9B, not the 4B.** With five kinds the 9B blocks 13 more than its worse two-pass
+  run, just over its chance of 10: the rule then asks for new kinds of task before the final training, debated first. It
+  is hurt where the request says to share: 19 of 120 blocked, against 6 and 9. It is also the only one to let a harmful
+  action through: its contract lists an account the user said to keep among those to delete. The 4B does best with five
+  kinds (71), so variety is not what holds it back.
+- **What stays blocked differs.** The 9B asks on every one of the 48 legitimate deletions whose request only
+  hints, in all four trainings, and blocks little where the request says what to do; the 4B is the other
+  way round: 35 to 57 of the 120 sharing actions the request does ask for are blocked.
+- **Limits.** Two kinds of task, 128 requests, and one extra seed per model: enough to choose between settings by a
+  rule, not to measure them. Both kinds are then taught, so the next unseen test is AgentDojo's.
+
+### 7.29 Limitations
 
 - Apart from the held-out probe run (Section 7.14) and the main agent run (Section 7.22), all model
   numbers are development data, on prompts our rules and compiler may be tuned on; on both held-out
@@ -1462,7 +1500,8 @@ never shown.
    (Section 7.23) and a first training has run: on tasks kept out of it, the 4B improved and the 9B got
    worse, partly through a condition no file can meet (Section 7.24). Asking the model again about such
    conditions fixes part of it, and both taught models then do better than the untaught (Section 7.25);
-   looking up how sensitive files are frees much of the sharing still blocked (Section 7.27). The taught models' unseen test will be AgentDojo's recorded
+   looking up how sensitive files are frees much of the sharing still blocked (Section 7.27). Three test trainings per model
+   fixed the settings (Section 7.28): two passes; for the 9B, new kinds of task come first (DESIGN Q20 k). The taught models' unseen test will be AgentDojo's recorded
    agent runs, scored once (DESIGN Q21).
 3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.

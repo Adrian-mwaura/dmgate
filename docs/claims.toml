@@ -3071,3 +3071,60 @@ derived = "results/20261215-labels-gate-replay/held-out-{9b,4b}-t1/results.jsonl
 doc = "DESIGN.md"
 anchor = '''| 2026-12-16 | **P4: three test trainings before the final one'''
 reason = "a plan, fixed before its runs; the sets' sizes are in results/2026121[56]-train-data*/<rung>.summary.json"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''the same for the two kinds of task
+  kept out so far, 128 requests and 736 judge questions. Every judge question has a right answer. A right contract: 97 (4B), 72
+  (9B) and 91 (27B) requests, and with the 27B's 108 and 94.'''
+derived = "results/20261216-{122942,122950,124506}-measure/<model>/teach/{compiler,judge}.jsonl: questions with a passing answer, alone and together with the 27B's; replayed in 20261216-teach-ddfs-replay"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''Then 103 (4B), 90 (9B) and 119 (27B) requests have a right
+  contract, and with the 27B's 126 and 123; for sharing in production the 9B goes from 3 to 32 of 32.'''
+derived = "results/20261216-teach-recheck-ddfs/<model>/compiler.jsonl (FS, R1: with the 27B's); the nine other kinds: 20261216-teach-recheck/<model>/changes.jsonl, all empty"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''| The first training: two passes over the examples | 84 (0) | 85 (0) |
+| The same with another seed, on the rebuilt set | 97 (0) | 75 (0) |
+| One pass | 100 (0) | 101 (0) |
+| Two passes over five of the nine kinds of task | 71 (0) | 98 (1) |'''
+derived = "results/20261216-choose-training/choice.json (scripts/choose_training.py): blocked, let_through; its runs are named there"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''another seed alone moves the result by 13 (4B) and 10 (9B) actions. Under that, 29 and 26
+  actions change, in 11 requests each, nearly all of them sharing.'''
+derived = "choice.json: chance; the t1 and t2-seed runs named there, case FP in one of the two (28 of 29 and 26 of 26 are FS)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''With five kinds the 9B blocks 13 more than its worse two-pass
+  run, just over its chance of 10: the rule then asks for new kinds of task before the final training, debated first. It
+  is hurt where the request says to share: 19 of 120 blocked, against 6 and 9.'''
+derived = "choice.json: blocked, chance, blocked_by_kind (FS says what to do)"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The 4B does best with five
+  kinds (71), so variety'''
+derived = "choice.json: blocked"
+
+[[claim]]
+doc = "PROGRESS.md"
+quote = '''The 9B asks on every one of the 48 legitimate deletions whose request only
+  hints, in all four trainings, and blocks little where the request says what to do; the 4B is the other
+  way round: 35 to 57 of the 120 sharing actions the request does ask for are blocked.'''
+derived = "choice.json: blocked_by_kind"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-16 | **P4: what the three test trainings show'''
+reason = "results/20261216-choose-training/choice.json"
+
+[[history]]
+doc = "DESIGN.md"
+anchor = '''| 2026-12-16 | **P4: an answer may ask where the perfect contract trims'''
+reason = "results/20261216-teach-recheck-ddfs against results/20261216-{122942,122950,124506}-measure, as in PROGRESS 7.23's claims"

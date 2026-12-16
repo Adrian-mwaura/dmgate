@@ -299,7 +299,8 @@ empty.
 Answers to teach from are collected and checked by `measure.sh` with `TEACH=compiler,judge` (the 27B
 with `TEACH_SAMPLES=4`; `TEACH_FAMILIES` picks families, the default is the training ones): each rung's
 answers go to `<rung>/teach/` and replay on Windows like any run. See `scripts/server.ps1 -Queue` in
-CLAUDE.md for the queue lines.
+CLAUDE.md for the queue lines. On RTX 3090s the 27B needs `WORKERS=4`: with 16 its memory fills, answers wait longer than the
+client's two minutes, and the run stops.
 
 Training (LoRA) needs `peft` and `accelerate`, the project's `train` extra. Its versions are pinned to
 ones that install beside vLLM 0.31's torch 2.13 and transformers 5.17 without changing them (checked
