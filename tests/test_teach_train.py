@@ -5,7 +5,7 @@ import json
 import pytest
 
 from dmgate.harness import load_dataset
-from dmgate.teach.check import HELD_OUT
+from dmgate.teach.check import HELD_OUT, TRAINING
 from dmgate.teach.collect import compiler_messages, judge_messages
 from dmgate.teach.dataset import PER_QUESTION, build, messages, prompts_by_id, question_hash, select
 from dmgate.teach.train import END, TARGETS, encode, epoch_order, load, lr_factor
@@ -158,3 +158,12 @@ def test_a_training_set_can_keep_some_kinds_of_task_only(tmp_path):
     assert len(build(OWN, [folder], [])) == 3
     with pytest.raises(ValueError, match="not training families"):
         build(OWN, [folder], [], families=["FL", HELD_OUT[0]])
+
+
+def test_the_new_kinds_of_task_may_be_taught_and_are_kept_by_default(tmp_path):
+    folder = tmp_path / "teach"
+    folder.mkdir()
+    rows = [row({"grants": [], "targets": [], "excluded": []}, request=f"{f}-S0-B0-R0") for f in ("FL", "FM", "DI")]
+    (folder / "compiler.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert sorted(e["family"] for e in build(OWN, [folder], [])) == ["DI", "FL", "FM"]
+    assert [e["family"] for e in build(OWN, [folder], [], families=TRAINING)] == ["FL"]

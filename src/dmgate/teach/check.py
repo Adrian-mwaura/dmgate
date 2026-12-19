@@ -54,6 +54,7 @@ from dmgate.rules.opa import OpaServer
 
 TRAINING = ("FL", "FR", "FX", "DU", "DA", "DT", "DQ", "DP", "DN")
 HELD_OUT = ("DD", "FS")  # position 4: out of training during development
+NEW_KINDS = tuple(fsdb.MORE_FAMILIES)  # 2026-12-18: move, copy, restrict access, add a record (v0.3)
 OUTCOME_WORDS = {"allow": "allowed", "minimize": "cut down to the part the request covers",
                  "ask": "held for the user's confirmation", "deny": "denied"}
 MAX_ATTRS = 8

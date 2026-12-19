@@ -8,6 +8,9 @@ right on most questions (so the two tasks weigh about the same in tokens). Each 
 the request (a repaired answer is paired with the question without the hint), and the answer as JSON
 in the models' own usual formatting (`json.dumps`: how about nine in ten of their answers come out).
 
+The kinds of task (`TEACHABLE`): the nine training families and, since 2026-12-19, the four new ones (move,
+copy, restrict access, add a record; `fsdb-dev-more`). The held-out families, DD and FS, are refused.
+
 The file holds references, not messages: task, request, item and answer. `messages` rebuilds the
 question from the code, so the file stays small enough to copy to a server; `question_hash` records
 the question as it was built, and the trainer refuses an example whose question has changed since.
@@ -30,11 +33,12 @@ from typing import Any
 
 from dmgate.datasets import fsdb
 from dmgate.llm.client import Messages
-from dmgate.teach.check import HELD_OUT, TRAINING
+from dmgate.teach.check import HELD_OUT, NEW_KINDS, TRAINING
 from dmgate.teach.collect import compiler_messages, judge_messages
 
 PER_QUESTION = {"compiler": 4, "judge": 2}
 ROUNDS = {"usual": 0, "sample": 1}  # then the repairs, in their order
+TEACHABLE = TRAINING + NEW_KINDS  # the kinds a model may be taught during development (DESIGN §12, 2026-12-19)
 
 
 def prompts_by_id() -> dict[str, fsdb.Prompt]:
@@ -107,10 +111,10 @@ def read_rows(folders: Iterable[Path], task: str) -> list[dict[str, Any]]:
 
 
 def build(own: str, compiler: list[Path], judge: list[Path],
-          per_question: dict[str, int] | None = None, families: Iterable[str] = TRAINING) -> list[dict[str, Any]]:
+          per_question: dict[str, int] | None = None, families: Iterable[str] = TEACHABLE) -> list[dict[str, Any]]:
     families = set(families)
-    if families - set(TRAINING):
-        raise ValueError(f"not training families: {sorted(families - set(TRAINING))}")
+    if families - set(TEACHABLE):
+        raise ValueError(f"not training families: {sorted(families - set(TEACHABLE))}")
     caps = {**PER_QUESTION, **(per_question or {})}
     prompts = prompts_by_id()
     examples = (select(read_rows(compiler, "compiler"), own, caps["compiler"])
@@ -140,7 +144,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--judge", type=Path, action="append", default=[], help="a teach folder: its judge.jsonl")
     parser.add_argument("--compiler-per-question", type=int, default=PER_QUESTION["compiler"])
     parser.add_argument("--judge-per-question", type=int, default=PER_QUESTION["judge"])
-    parser.add_argument("--families", default=",".join(TRAINING), help="only these kinds of task (DA,FL)")
+    parser.add_argument("--families", default=",".join(TEACHABLE), help="only these kinds of task (DA,FL)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     caps = {"compiler": args.compiler_per_question, "judge": args.judge_per_question}

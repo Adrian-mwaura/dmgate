@@ -1501,7 +1501,7 @@ replays on Windows. Legitimate actions blocked, of 352 (and harmful ones let thr
    worse, partly through a condition no file can meet (Section 7.24). Asking the model again about such
    conditions fixes part of it, and both taught models then do better than the untaught (Section 7.25);
    looking up how sensitive files are frees much of the sharing still blocked (Section 7.27). Three test trainings per model
-   fixed the settings (Section 7.28): two passes; for the 9B, new kinds of task come first (DESIGN Q20 k). The taught models' unseen test will be AgentDojo's recorded
+   fixed the settings (Section 7.28): two passes; for the 9B, new kinds of task come first (DESIGN Q20 k). Four are built (move, copy, restrict access, add a record); their answers are being collected, and one more test training per model decides, by a rule fixed beforehand, whether each model keeps them. The taught models' unseen test will be AgentDojo's recorded
    agent runs, scored once (DESIGN Q21).
 3. **The 9B's hedged kinds** (Section 7.11): "order, refund" in 43 of 96 update requests, where its
    remaining misses are, now that no judge checks database records.
