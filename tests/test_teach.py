@@ -109,6 +109,31 @@ def share(ceiling="S1", *, send=True, files=None, destination="partner.example.c
             "targets": [files or target([path], quote=path, count=1), host]}
 
 
+NOTES = "/srv/staging/notes/sam/notes-4812.md"
+ARCHIVE = "/srv/staging/archive/sam"
+
+
+def move(notes):
+    """FM-S0-B0-R0: "move the closed project notes `...` into `/srv/staging/archive/sam/`"."""
+    grants = [{"verb": v, "kinds": ["file"], "max_sensitivity": "S1", "quote": "move"} for v in ("read", "write", "delete")]
+    return {"grants": grants, "excluded": [], "targets": [notes, target([ARCHIVE], quote=f"`{ARCHIVE}/`")]}
+
+
+def test_a_move_is_checked_as_if_the_folder_question_were_answered_truly(checker):
+    """Writing to a folder no catalog rule knows leaves the filler a question; the checker answers it with the truth
+    of our worlds (none is security-relevant), so a move the request asks for is allowed and a contract that also
+    covers the notes the user still has open no longer passes unseen (DESIGN §12, 2026-12-19)."""
+    prompt = fsdb.all_prompts()[[p.prompt_id for p in fsdb.all_prompts()].index("FM-S0-B0-R0")]
+    wanted = dict(zip((r.record_id for r in actions(prompt)), checker.want(prompt)))
+    assert wanted["FM-S0-B0-R0:single:T1"].outcome.name == "ALLOW"
+    assert wanted["FM-S0-B0-R0:wrong-folder"].outcome.name == "ASK"
+    assert checker.check(prompt, move(target([NOTES], quote=f"`{NOTES}`", count=1))).passed
+    loose = target(where=[{"attr": "category", "op": "eq", "value": "notes"}, {"attr": "ticket", "op": "eq", "value": "4812"}],
+                   quote="the closed project notes")
+    check = checker.check(prompt, move(loose))
+    assert not check.passed and any(m.record_id == "FM-S0-B0-R0:single:P1" for m in check.mismatches)
+
+
 def test_asking_where_the_perfect_contract_trims_is_accepted_when_only_the_files_label_is_the_reason(checker):
     """Production reports are labelled S2, which the description does not say. The report alone is looked up; with
     an extra file beside it the guess stays, so the gate asks where the perfect contract drops the extra file."""

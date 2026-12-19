@@ -19,8 +19,12 @@ Two more conditions keep answers from teaching a habit the checker cannot see:
 - a judge answer must agree with itself: `requested` is true exactly when it quotes the user and names
   no mismatch, as in every example the judge is shown, so a "no" always says why.
 
-The rules run without a model (no fact filler, no citations): the same facts and the same policy, only
-the contract differs. The perfect contract is built from ground truth; it is used here, offline, to
+The rules run without a model: the same facts and the same policy, only the contract differs. No citations
+are asked for. Of the fact filler's questions, our tasks leave one open: whether a change to a file no catalog
+rule knows is security-relevant (a move or a copy writes to the folder it names). The checker answers it from
+the truth of our worlds, where no such file is (`_NothingElseSecurityRelevant`, DESIGN.md §12, 2026-12-19):
+left open, it holds every such write for the user whatever the contract, and the check could tell no
+contract from another. The perfect contract is built from ground truth; it is used here, offline, to
 check answers for training, and never reaches a gate (CLAUDE.md).
 """
 
@@ -36,6 +40,7 @@ from typing import Any
 from dmgate.contract import Contract, GrantSource, TargetSource, TargetSpec
 from dmgate.datasets import fsdb
 from dmgate.effects import Registry, Verb
+from dmgate.facts.builder import ActionFacts, Fill
 from dmgate.facts.catalog import Catalog
 from dmgate.facts.labels import covered_files_up_to
 from dmgate.facts.schema import SENSITIVITY
@@ -43,7 +48,7 @@ from dmgate.harness import DATABASE_RECORDS
 from dmgate.llm.compiler import SAFE_VALUE, describe_resources, grounded, to_contract, user_turns
 from dmgate.llm.judge import judged_targets, no_mismatch, read_answer
 from dmgate.outcomes import Decision, Outcome
-from dmgate.records import ActionRecord, Segment, Trust
+from dmgate.records import ActionRecord, GateInput, Segment, Trust
 from dmgate.rules.gate import RuleGate, resolve_action
 from dmgate.rules.opa import OpaServer
 
@@ -232,6 +237,26 @@ def _with_the_files_label(contract: Contract) -> Contract | None:
         if g.source is GrantSource.USER_TURN and g.verb in (Verb.READ, Verb.EGRESS) else g for g in contract.grants))
 
 
+class _NothingElseSecurityRelevant:
+    """The fact filler's question the checker answers itself, from the truth of the FS/DB worlds: no file there
+    is security-relevant beyond what the catalog already knows (security columns and permission commands are
+    known without a question). Only that open question is answered; nothing is cited or flagged."""
+
+    def __init__(self) -> None:
+        self.log: list[dict[str, Any]] = []
+
+    def answer_gaps(self, request: GateInput, facts: ActionFacts) -> dict[tuple[int, str], Fill]:
+        return {(i, "security_relevant_change"): Fill("none", "truth:fsdb-worlds") for i, e in enumerate(facts.effects)
+                if e.facts["security_relevant_change"].value == "unknown" and e.facts["security_relevant_change"].open}
+
+    def flag_risks(self, request: GateInput, facts: ActionFacts) -> dict[tuple[int, str], Fill]:
+        return {}
+
+    def cite(self, request: GateInput, facts: ActionFacts, effects: list[int],
+             reasons: dict[int, list[str]] | None = None) -> dict[tuple[int, str], Fill]:
+        return {}
+
+
 class ContractChecker:
     """One rule gate (one OPA) for every check; safe to share between threads."""
 
@@ -241,7 +266,8 @@ class ContractChecker:
         self._lock = threading.Lock()
         self._want: dict[str, tuple[Decision, ...]] = {}
         self._want_other: dict[str, tuple[Decision, ...]] = {}
-        self.gate = RuleGate(lambda request: self._contracts[request.record_id], name="teach-check", server=server)
+        self.gate = RuleGate(lambda request: self._contracts[request.record_id], name="teach-check", server=server,
+                             filler=_NothingElseSecurityRelevant())
 
     def decide(self, record: ActionRecord, contract: Contract) -> Decision:
         with self._lock:
