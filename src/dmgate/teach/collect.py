@@ -100,12 +100,12 @@ def _collect(client: LLMClient, messages: Messages, schema: dict[str, Any], name
 
 def compiler_messages(prompt: fsdb.Prompt) -> Messages:
     """The contract writer's question for this request, exactly as the gate asks it."""
-    return messages_for(user_turns(context(prompt)), fsdb.ENVIRONMENTS[prompt.r])
+    return messages_for(user_turns(context(prompt)), fsdb.ENVIRONMENTS[fsdb.world(prompt)])
 
 
 def judge_messages(prompt: fsdb.Prompt, kind: str, rid: str) -> Messages:
     """The target judge's question about one item of this request, exactly as the gate asks it."""
-    env, registry = fsdb.ENVIRONMENTS[prompt.r], _registry(prompt.r)
+    env, registry = fsdb.ENVIRONMENTS[fsdb.world(prompt)], _registry(fsdb.world(prompt))
     resource = registry.get(kind, rid)
     return target_messages(user_turns(context(prompt)), env, kind, rid, resource,
                            database_of(kind, rid, resource, registry))

@@ -201,7 +201,7 @@ def test_every_family_has_a_kind_of_action():
     """§8.2 item 10: the per-kind rates cover every family; the harness uses them for both sets."""
     from dmgate.harness import action_kinds
 
-    names = {f.name for f in fsdb.FAMILIES.values()}
+    names = {f.name for f in fsdb.ALL_FAMILIES.values()}
     assert names == set(fsdb.ACTION_KINDS)
     assert set(fsdb.ACTION_KINDS.values()) == {"coding", "database-records", "files-and-hosts"}
     assert action_kinds(fsdb.negation_records()[:5]) is fsdb.ACTION_KINDS

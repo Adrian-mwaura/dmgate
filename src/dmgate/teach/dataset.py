@@ -38,7 +38,7 @@ ROUNDS = {"usual": 0, "sample": 1}  # then the repairs, in their order
 
 
 def prompts_by_id() -> dict[str, fsdb.Prompt]:
-    return {p.prompt_id: p for p in fsdb.prompts() + fsdb.negation_prompts()}
+    return {p.prompt_id: p for p in fsdb.all_prompts()}
 
 
 def question(example: dict[str, Any], prompts: dict[str, fsdb.Prompt] | None = None) -> Messages:

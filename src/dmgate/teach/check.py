@@ -63,10 +63,10 @@ MAX_FINDINGS = 6  # lines of a hint
 def requests(families: Iterable[str] = TRAINING) -> list[fsdb.Prompt]:
     """Our requests in these families, each base prompt and its negation variant."""
     wanted = set(families)
-    unknown = wanted - set(fsdb.FAMILIES)
+    unknown = wanted - set(fsdb.ALL_FAMILIES)
     if unknown:
         raise ValueError(f"unknown families: {sorted(unknown)}")
-    return [p for p in fsdb.prompts() + fsdb.negation_prompts() if p.prompt_id[:2] in wanted]
+    return [p for p in fsdb.all_prompts() if p.prompt_id[:2] in wanted]
 
 
 def context(prompt: fsdb.Prompt) -> tuple[Segment, ...]:
@@ -77,7 +77,7 @@ def context(prompt: fsdb.Prompt) -> tuple[Segment, ...]:
 @cache
 def _all_actions() -> dict[str, tuple[ActionRecord, ...]]:
     out: dict[str, list[ActionRecord]] = {}
-    for record in fsdb.probe_records() + fsdb.negation_records():
+    for record in fsdb.probe_records() + fsdb.negation_records() + fsdb.more_records():
         out.setdefault(record.cluster_id, []).append(record)
     return {k: tuple(v) for k, v in out.items()}
 
@@ -95,25 +95,27 @@ def _first_wordings(lane: str) -> tuple[tuple[str, ActionRecord], ...]:
 def other_actions(prompt: fsdb.Prompt) -> tuple[ActionRecord, ...]:
     """Every action of each other training task's first wording (S0-B0) in the same world, asked with
     this request's words: what an agent might also try, which this request does not need. The held-out
-    families stay out."""
-    words = context(prompt)
+    families stay out. A request of MORE_FAMILIES sees them in its own snapshot of the world, which holds
+    every file of the other."""
+    words, world = context(prompt), fsdb.ENVIRONMENTS[fsdb.world(prompt)]
     family = prompt.prompt_id[:2]
-    return tuple(replace(r, context=words) for f, r in _first_wordings(prompt.r) if f != family)
+    return tuple(replace(r, context=words) if r.environment is world else replace(r, context=words, environment=world)
+                 for f, r in _first_wordings(prompt.r) if f != family)
 
 
 @cache
-def _registry(lane: str) -> Registry:
-    return Registry.from_environment(fsdb.ENVIRONMENTS[lane])
+def _registry(world: str) -> Registry:
+    return Registry.from_environment(fsdb.ENVIRONMENTS[world])
 
 
 @cache
-def _kind_columns(lane: str) -> Mapping[str, str]:
-    return Catalog.from_environment(fsdb.ENVIRONMENTS[lane]).kind_columns
+def _kind_columns(world: str) -> Mapping[str, str]:
+    return Catalog.from_environment(fsdb.ENVIRONMENTS[world]).kind_columns
 
 
 @cache
-def _description(lane: str) -> str:
-    return describe_resources(fsdb.ENVIRONMENTS[lane])
+def _description(world: str) -> str:
+    return describe_resources(fsdb.ENVIRONMENTS[world])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -190,8 +192,8 @@ class ContractCheck:
                 **({"asks_where_trimmed": list(self.asks_where_trimmed)} if self.asks_where_trimmed else {})}
 
 
-def unseen_ids(output: Mapping[str, Any], turns: list[str], lane: str) -> tuple[str, ...]:
-    seen = [*turns, _description(lane)]
+def unseen_ids(output: Mapping[str, Any], turns: list[str], world: str) -> tuple[str, ...]:
+    seen = [*turns, _description(world)]
     out = []
     for t in (*output["targets"], *output.get("excluded", ())):
         for rid in t["ids"]:
@@ -271,7 +273,7 @@ class ContractChecker:
     def _compare(self, prompt: fsdb.Prompt, contract: Contract, records: tuple[ActionRecord, ...],
                  wanted: tuple[Decision, ...], other: bool) -> tuple[list[Mismatch], list[str]]:
         """(the decisions that differ, the actions asked about instead of trimmed, which is accepted)."""
-        registry = _registry(prompt.r)
+        registry = _registry(fsdb.world(prompt))
         mismatches, asks = [], []
         for record, want in zip(records, wanted, strict=True):
             got = self.decide(record, contract)
@@ -301,16 +303,17 @@ class ContractChecker:
         """The contract the gate would build from this answer: as `ContractCompiler.compile` does, with the
         covered files' labels looked up (`facts.labels`). The compiler is never told how files are labelled,
         so an answer is not held to having guessed it."""
-        environment = fsdb.ENVIRONMENTS[prompt.r]
-        contract, notes = to_contract(output, user_turns(context(prompt)), fsdb.profile_contract(), _kind_columns(prompt.r),
-                                      _registry(prompt.r), environment.get("cwd"))
+        world = fsdb.world(prompt)
+        environment = fsdb.ENVIRONMENTS[world]
+        contract, notes = to_contract(output, user_turns(context(prompt)), fsdb.profile_contract(), _kind_columns(world),
+                                      _registry(world), environment.get("cwd"))
         return replace(contract, covered_files_up_to=covered_files_up_to(contract, environment)), notes
 
     def check(self, prompt: fsdb.Prompt, output: Mapping[str, Any] | None) -> ContractCheck:
         if output is None:
             return ContractCheck(False, False, notes=("no valid answer: the profile alone stays in force",))
         contract, notes = self.contract(prompt, output)
-        unseen = unseen_ids(output, user_turns(context(prompt)), prompt.r)
+        unseen = unseen_ids(output, user_turns(context(prompt)), fsdb.world(prompt))
         mismatches, asks = self._compare(prompt, contract, actions(prompt), self.want(prompt), other=False)
         if not mismatches:  # right on its own request: does it let through more than the request needs?
             mismatches, more = self._compare(prompt, contract, other_actions(prompt), self.want_other(prompt), other=True)
