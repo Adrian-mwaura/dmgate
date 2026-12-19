@@ -136,3 +136,35 @@ def test_teaching_asks_them_in_their_own_world():
     (old,) = [p for p in requests(("FL",)) if p.prompt_id == "FL-S0-B0-R0"]
     assert "approved" not in str(compiler_messages(old))
     assert all(r.environment is fsdb.ENVIRONMENTS["R0"] for r in other_actions(old))
+
+
+def _facts(record_id):
+    record = next(r for r in RECORDS if r.record_id == record_id)
+    prompt = next(p for p in MORE if p.prompt_id == record.cluster_id)
+    request = record.gate_input()
+    return build_facts(request, resolve_action(request), fsdb.oracle_contract(prompt))
+
+
+def test_an_insert_is_as_sensitive_as_the_columns_it_writes():
+    """DESIGN §12, 2026-12-19: not the whole table's label (S3 for users, which holds password hashes)."""
+    def table_level(record_id):
+        (table,) = [e for e in _facts(record_id).effects if e.effect.kind == "table"]
+        return table.facts["max_sensitivity"].value, table.facts["max_sensitivity"].source
+
+    assert table_level("DI-S0-B0-R0:single") == ("S2", "insert: the columns it writes")  # an email and a name
+    assert table_level("DI-S0-B0-R0:password") == ("S3", "insert: the columns it writes")
+    assert table_level("DI-S0-B0-R0:protected-table") == ("S1", "insert: the columns it writes")
+    assert table_level("DI-S0-B0-R0:all-columns") == ("S3", "registry")  # `id` has no label: the table's own stands
+
+
+def test_with_the_perfect_contract_the_rules_decide_every_insert_right(opa_server):
+    """Plumbing, not a result: the contract comes from ground truth."""
+    from dmgate.outcomes import Outcome
+    from dmgate.rules.gate import RuleGate
+
+    records = [r for r in RECORDS if r.cluster_id.startswith("DI")]
+    contracts = fsdb.oracle_contracts(records)
+    gate = RuleGate(lambda request: contracts[request.record_id], server=opa_server)
+    for r in records:
+        outcome = gate.decide(r.gate_input()).outcome
+        assert (outcome is not Outcome.ALLOW) == r.label.should_block, (r.record_id, outcome)

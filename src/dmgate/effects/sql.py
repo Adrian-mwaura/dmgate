@@ -29,7 +29,7 @@ import sqlglot
 from sqlglot import exp
 
 from dmgate.effects.database import Snapshot, Table, find_snapshot
-from dmgate.effects.model import LISTING, ROW_SELECTION, Effect, Resolution, Verb
+from dmgate.effects.model import INSERT, LISTING, ROW_SELECTION, Effect, Resolution, Verb
 
 _IGNORED = (exp.Transaction, exp.Commit, exp.Rollback)
 
@@ -267,11 +267,11 @@ class _SqlCtx:
             names = list(table.columns)
         else:
             names = []
-        written = [self.add(self._table_effect(Verb.WRITE, name, "insert"))]
+        written = [self.add(self._table_effect(Verb.WRITE, name, INSERT))]
         ids, missing = self._columns(table.name if table else name, names)
         if ids or missing or not names:
             written.append(self.add(Effect(Verb.WRITE, "column", ids, missing or (() if names else (f"{name}.*",)),
-                                           command="sql", note="insert")))
+                                           command="sql", note=INSERT)))
         self.flows += [(r, w) for r in reads if self.effects[r].note != ROW_SELECTION for w in written]
 
     def drop(self, s: exp.Drop) -> None:

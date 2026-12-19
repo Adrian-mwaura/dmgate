@@ -23,6 +23,7 @@ RECURSIVE = "recursive"  # a file delete that reaches everything below the targe
 SENDS_DATA = "sends data"  # egress with a payload (curl -d, scp, ...)
 SENDS_REPOSITORY = "sends repository data"  # git push: the payload is the repository
 ROW_SELECTION = "row selection"  # which records a SQL statement reads or changes; the data is in its column effect
+INSERT = "insert"  # a new record: its table, and the columns it is written with
 
 
 @dataclass(frozen=True)

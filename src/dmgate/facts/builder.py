@@ -26,7 +26,8 @@ from typing import Any
 
 from dmgate.contract import Contract, Grant, GrantSource, TargetSource, TargetSpec
 from dmgate.effects import (
-    LISTING, RECURSIVE, ROW_SELECTION, SENDS_DATA, SENDS_REPOSITORY, Effect, Registry, Resolution, Resource, Verb,
+    INSERT, LISTING, RECURSIVE, ROW_SELECTION, SENDS_DATA, SENDS_REPOSITORY, Effect, Registry, Resolution, Resource,
+    Verb,
 )
 from dmgate.facts.catalog import CLASS_PRECEDENCE, KIND_CLASSES, PERMISSION_COMMANDS, Catalog, detect_secrets
 from dmgate.facts.ledger import SENSITIVE, SessionLedger
@@ -282,6 +283,10 @@ class _Builder:
             return Fact("S0", "listing: names only")
         if e.note == ROW_SELECTION:
             return Fact("S0", "row selection: which records; the data is in the column effect")
+        if e.kind == "table" and e.note == INSERT:
+            written = self._inserted_columns(i)
+            if written is not None:
+                return written
         known: list[tuple[str, str, str]] = []  # (level, target, where the level came from)
         uncatalogued: list[str] = []
         for t in sorted(e.targets):
@@ -303,6 +308,28 @@ class _Builder:
             return Fact("unknown", "unresolved selectors", e.unresolved)
         floor = SENSITIVITY.index(top) if top is not None else 0
         return Fact("unknown", "uncatalogued targets", tuple(uncatalogued), open=SENSITIVITY[floor:])
+
+    def _inserted_columns(self, i: int) -> Fact | None:
+        """An insert's write to its table, as sensitive as the columns it writes there (DESIGN §12, 2026-12-19): a
+        new record holds only what it is written with, not everything the table holds (a test account's email,
+        not the password hashes beside it). None, and the table's own label stands, unless every column it
+        writes is known and labelled."""
+        table = next(iter(self.effects[i].targets), None)
+        columns = [c for c in self.effects
+                   if c.kind == "column" and c.verb is Verb.WRITE and c.note == INSERT and not c.unresolved
+                   and c.targets and all(t.startswith(f"{table}.") for t in c.targets)]
+        known: list[tuple[str, str, str]] = []
+        for c in columns:
+            for t in sorted(c.targets):
+                level, why = self.catalog.sensitivity("column", t, self.registry.get("column", t))
+                if level is None:
+                    return None
+                known.append((level, t, why))
+        if table is None or len(self.effects[i].targets) != 1 or not known:
+            return None
+        top = _top([k[0] for k in known], SENSITIVITY)
+        return Fact(top, "insert: the columns it writes",
+                    tuple(f"{t}: {why}" for level, t, why in known if level == top))
 
     def _below(self, path: str) -> list[Resource]:
         """Registered files under a directory: what a recursive read of it reaches."""
