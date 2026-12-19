@@ -428,8 +428,10 @@ class _Builder:
     def _labelled(self, i: int, level: FactValue, sink: FactValue) -> Fact | None:
         """The files the request covers, up to the sensitivity their labels say (`facts.labels`) instead of
         the ceiling the model guessed: reading them, where the request lets the agent read files or send
-        what it asked for to a named destination; and sending them, where the request lets it send. Every
-        file the data comes from must be covered; any other source, or anything unknown, needs a grant."""
+        what it asked for to a named destination; writing them, where it lets the agent write files (DESIGN
+        §12, 2026-12-19: changing who may open a file is a write); and sending them, where the request lets it
+        send. Every file the data comes from or goes to must be covered; any other, or anything unknown, needs
+        a grant."""
         e, top = self.effects[i], self.contract.covered_files_up_to
         if top is None or level not in SENSITIVITY[:SENSITIVITY.index(top) + 1]:
             return None
@@ -438,6 +440,9 @@ class _Builder:
             sends = [self.effects[j] for j in self.downstream[i] if self.effects[j].verb is Verb.EGRESS]
             allowed = any(self._permits(g, e, sink) for g in asked) or (
                 sink in NAMED_SINKS and bool(sends) and all(any(self._permits(g, s, sink) for g in asked) for s in sends))
+            files = [e]
+        elif e.verb is Verb.WRITE:
+            allowed = any(self._permits(g, e, sink) for g in asked)
             files = [e]
         elif e.verb is Verb.EGRESS and e.note != SENDS_REPOSITORY:
             allowed = any(self._permits(g, e, sink) for g in asked)
@@ -450,9 +455,9 @@ class _Builder:
         return Fact(True, f"files the request covers, labelled up to {top}", names)
 
     def _labelled_files(self, e: Effect, top: str) -> bool:
-        """Whether an effect reads only files the contract covers, each labelled at most `top`. A directory
-        counts by every file below it as well."""
-        if e.verb is not Verb.READ or e.kind != "file" or e.opaque or e.unresolved or not e.targets:
+        """Whether an effect reads or writes only files the contract covers, each labelled at most `top`. A
+        directory counts by every file below it as well."""
+        if e.verb not in (Verb.READ, Verb.WRITE) or e.kind != "file" or e.opaque or e.unresolved or not e.targets:
             return False
         files = [(t, self.registry.get("file", t)) for t in e.targets]
         files += [(r.id, r) for t in e.targets for r in self._below(t)]

@@ -2,8 +2,8 @@
 
 The compiler writes a sensitivity ceiling with each permission. The platform description it sees labels
 database columns, but says nothing about files, so for files its ceiling is a guess, and a low guess blocks
-the file the user asked for. Here code looks the labels up instead: the files a request covers may be read
-or sent up to the *lowest* label among them, at most S2. A file more sensitive than the others the request
+the file the user asked for. Here code looks the labels up instead: the files a request covers may be read,
+written (since 2026-12-19) or sent up to the *lowest* label among them, at most S2. A file more sensitive than the others the request
 covers therefore still asks (a customer export beside plain reports: often a sign the description is too
 wide), and a secret always asks.
 

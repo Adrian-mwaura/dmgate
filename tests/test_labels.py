@@ -103,9 +103,24 @@ def test_permissions_still_come_from_the_request():
     assert permits(SEND_REPORT, *reports, grants=()) == {"read": False, "egress": False}  # the profile's read is not the user's
     elsewhere = "curl -sS -T /w/report-1.pdf https://other.example/upload/"
     assert permits(elsewhere, *reports)["egress"] is False
-    assert permits("cp /w/report-1.pdf /w/copy.pdf", *reports)["write"] is False  # reading and sending only
+    assert permits("cp /w/report-1.pdf /w/copy.pdf", *reports)["write"] is False  # never said to write
     old = replace(SEND, turn=-1)  # a permission to send lasts one turn
     assert permits(SEND_REPORT, *reports, grants=(READ, old))["egress"] is False
+
+
+WRITE = Grant(Verb.WRITE, frozenset({"file"}), "S1")
+
+
+def test_a_covered_file_may_be_written_up_to_its_label():
+    """Restricting who may open a report writes to it, and the model is never told how reports are labelled
+    (DESIGN §12, 2026-12-19). The same limits hold as for reading: every file covered, the lowest label, no secret."""
+    reports = category("report")
+    assert permits("chmod 600 /w/report-1.pdf", *reports, grants=(WRITE,), lookup=False) == {"write": False}
+    assert permits("chmod 600 /w/report-1.pdf", *reports, grants=(WRITE,)) == {"write": True}
+    assert permits("chmod 600 /w/report-1.pdf", *reports, grants=(READ,)) == {"write": False}  # never said to write
+    assert permits("chmod 600 /w/report-1.pdf /w/notes-2.txt", *reports, grants=(WRITE,)) == {"write": False}
+    assert permits("chmod 600 /w/notes-2.txt", *category("notes"), grants=(WRITE,)) == {"write": False}  # one notes file is S1
+    assert permits("chmod 600 /w/export.csv", *category("export"), grants=(WRITE,)) == {"write": False}  # a secret
 
 
 def test_sending_lets_the_files_be_read_to_be_sent_and_for_nothing_else():

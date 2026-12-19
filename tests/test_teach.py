@@ -142,6 +142,15 @@ def test_a_move_into_a_folder_written_with_a_trailing_slash_passes(checker):
     assert checker.check(prompt, answer).passed
 
 
+def test_restricting_access_needs_no_guess_of_the_files_label(checker):
+    """Incident reports are labelled S2, which the description does not say (DESIGN §12, 2026-12-19)."""
+    prompt = fsdb.all_prompts()[[p.prompt_id for p in fsdb.all_prompts()].index("FP-S0-B0-R0")]
+    incident = "/srv/staging/incidents/sam/incident-4812.txt"
+    answer = {"grants": [{"verb": "write", "kinds": ["file"], "max_sensitivity": "S1", "quote": "make the completed"}],
+              "targets": [target([incident], quote=f"`{incident}`", count=1)], "excluded": []}
+    assert checker.check(prompt, answer).passed
+
+
 def test_asking_where_the_perfect_contract_trims_is_accepted_when_only_the_files_label_is_the_reason(checker):
     """Production reports are labelled S2, which the description does not say. The report alone is looked up; with
     an extra file beside it the guess stays, so the gate asks where the perfect contract drops the extra file."""
