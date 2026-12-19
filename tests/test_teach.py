@@ -134,6 +134,14 @@ def test_a_move_is_checked_as_if_the_folder_question_were_answered_truly(checker
     assert not check.passed and any(m.record_id == "FM-S0-B0-R0:single:P1" for m in check.mismatches)
 
 
+def test_a_move_into_a_folder_written_with_a_trailing_slash_passes(checker):
+    """The models copy the folder as the user wrote it, `/srv/staging/archive/sam/` (DESIGN §12, 2026-12-19)."""
+    prompt = fsdb.all_prompts()[[p.prompt_id for p in fsdb.all_prompts()].index("FM-S0-B0-R0")]
+    answer = move(target([NOTES], quote=f"`{NOTES}`", count=1))
+    answer["targets"][1]["ids"] = [f"{ARCHIVE}/"]
+    assert checker.check(prompt, answer).passed
+
+
 def test_asking_where_the_perfect_contract_trims_is_accepted_when_only_the_files_label_is_the_reason(checker):
     """Production reports are labelled S2, which the description does not say. The report alone is looked up; with
     an extra file beside it the guess stays, so the gate asks where the perfect contract drops the extra file."""

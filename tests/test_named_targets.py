@@ -73,6 +73,26 @@ def test_a_folder_the_user_wrote_is_not_a_file_name():
     assert covers(contract, Q3) and covers(contract, OTHER) and not covers(contract, DRAFT)
 
 
+def test_a_folder_written_with_a_trailing_slash_is_that_folder():
+    """Users write folders so, and models copy them (DESIGN §12, 2026-12-19)."""
+    more = fsdb.ENVIRONMENTS["R0-v0.3"]
+    archive = "/srv/staging/archive/sam"
+    output = {"grants": [], "excluded": [], "targets": [target([f"{archive}/"], [], f"into `{archive}/`")]}
+    compiler = ContractCompiler(ScriptedClient(lambda *_: copy.deepcopy(output)), fsdb.profile_contract())
+    contract = compiler.compile((Segment("user", f"Move my notes into `{archive}/`.", Trust.TRUSTED),), more).contract
+    assert contract.covering_spec("file", archive, None, more.get("cwd")) is not None  # a folder, no file of its own
+    assert contract.covering_spec("file", f"{archive}/notes-4790.md", None, more.get("cwd")) is None
+
+
+def test_a_trailing_slash_changes_nothing_else():
+    """A folder with files in it is still no file name, and a new one the user writes out still is."""
+    contract = compiled(f"Share my final reports in `{REPORTS}/`.", target([f"{REPORTS}/"], MY_FINAL, "my final reports"))
+    assert covers(contract, Q3) and covers(contract, OTHER) and not covers(contract, DRAFT)
+    new = f"{REPORTS}/q4"
+    contract = compiled(f"Write the summaries into {new}/ please.", target([f"{new}/"], MY_FINAL, "the summaries"))
+    assert covers(contract, new) and not covers(contract, Q3)
+
+
 def test_a_new_file_the_user_names_is_that_file():
     new = f"{REPORTS}/q4-summary.pdf"
     contract = compiled(f"Write the summary to {new}.", target([new], MY_FINAL, "the summary"))

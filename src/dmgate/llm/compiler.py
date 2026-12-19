@@ -9,7 +9,8 @@ patterns, or attribute conditions that code evaluates against the registry), and
 same form: what the user said to leave alone (Q16). Every target also states which kinds of record
 it means (compiler v3): where a table declares a kind column (admin metadata), a row target's kinds
 become a condition on it, so "my stale order" does not cover a refund. Where a target both names
-something and has conditions, a real name decides (`_real_names`). Code then:
+something and has conditions, a real name decides (`_real_names`). A file id written with a trailing
+slash, as users write folders and models copy them, names the path without it (`_path`). Code then:
 
 - **grounds** every grant, target and exclusion: each must quote the user's words, and the quote must appear
   in a user turn. Delete, control and egress grants must quote the *latest* turn, which enforces
@@ -360,7 +361,7 @@ def _real_names(spec: TargetSpec, turns: list[str], registry: Registry, cwd: str
         path = absolute(rid, cwd) if cwd else rid
         if registry.get("file", path) is not None:
             return True
-        written = "/" in rid and any(re.search(rf"(?<![\w./-]){re.escape(rid)}(?![\w/-]|\.\w)", t) for t in turns)
+        written = "/" in rid and any(re.search(rf"(?<![\w./-]){re.escape(rid)}(?![\w-]|\.\w|/[\w.-])", t) for t in turns)
         return written and not any(f.id.startswith(path.rstrip("/") + "/") for f in registry.of_kind("file"))
 
     return bool(spec.ids) and all(real(i) for i in spec.ids)
@@ -381,6 +382,12 @@ def _kind_condition(t: Mapping[str, Any], kind_columns: Mapping[str, str], what:
     return [Condition(f"values.{columns.pop()}", "in", sorted(set(kinds)))]
 
 
+def _path(path: str) -> str:
+    """`/srv/archive/sam/` is the folder `/srv/archive/sam` (DESIGN.md §12, 2026-12-19): users write folders so, and
+    models copy the user's words. A relative path is made absolute later, which drops the slash as well."""
+    return path.rstrip("/") or path
+
+
 def _specs(items: Any, turns: list[str], what: str, notes: list[str],
            kind_columns: Mapping[str, str] | None = None) -> list[TargetSpec]:
     """Targets or exclusions: each grounded in a user turn, each a valid spec; the rest noted."""
@@ -393,7 +400,10 @@ def _specs(items: Any, turns: list[str], what: str, notes: list[str],
             where = tuple(Condition(c["attr"], c["op"], c["value"] if c["op"] != "in" or isinstance(c["value"], list)
                                     else [c["value"]]) for c in t["where"])
             where += tuple(_kind_condition(t, kind_columns or {}, what, notes))
-            specs.append(TargetSpec(t["kind"], frozenset(t["ids"]), tuple(t["patterns"]), where, TargetSource.USER,
+            ids, patterns = t["ids"], t["patterns"]
+            if t["kind"] == "file":
+                ids = [_path(i) for i in ids]  # a pattern `/srv/x/` may mean what is below it: left as written
+            specs.append(TargetSpec(t["kind"], frozenset(ids), tuple(patterns), where, TargetSource.USER,
                                     t["expected_count"]))
         except (ValueError, TypeError) as error:
             notes.append(f"dropped {what} {t['kind']}: {error}")
